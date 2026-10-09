@@ -8,7 +8,7 @@ namespace RoadFighter.Shared.Protocol;
 public static class ProtocolConstants
 {
     /// <summary>Версия протокола. Увеличивать при любом несовместимом изменении формата.</summary>
-    public const ushort Version = 1;
+    public const ushort Version = 2;
 
     public const int DefaultPort = 7777;
 
@@ -25,5 +25,12 @@ public static class ProtocolConstants
     /// <summary>Максимальная длина строки в байтах UTF-8 (префикс длины — uint16).</summary>
     public const int MaxStringBytes = ushort.MaxValue;
 
-    public const int MaxPlayerNameLength = 32;
+    public const int MinLoginLength = 3;
+    public const int MaxLoginLength = 32;
+    public const int MinPasswordLength = 6;
+    public const int MaxPasswordLength = 128;
+
+    public const int MinPlayersPerRoom = 2;
+    public const int MaxPlayersPerRoom = 4;
+    public const int MaxRoomNameLength = 32;
 }

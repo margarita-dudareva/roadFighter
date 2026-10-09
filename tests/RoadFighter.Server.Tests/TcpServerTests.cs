@@ -11,11 +11,11 @@ public class TcpServerTests
     [Fact]
     public async Task MultipleClients_ConnectConcurrently_AndAreServedIndependently()
     {
-        await using var server = TestServer.Start();
+        await using var server = await TestServer.StartAsync();
         const int clientCount = 5;
 
         var results = await Task.WhenAll(Enumerable.Range(1, clientCount)
-            .Select(i => TestClient.ConnectAndHelloAsync(server, $"player{i}")));
+            .Select(i => TestClient.ConnectAndHelloAsync(server)));
         try
         {
             Assert.Equal(clientCount, results.Select(r => r.Welcome.SessionId).Distinct().Count());
@@ -39,31 +39,27 @@ public class TcpServerTests
     }
 
     [Fact]
-    public async Task Chat_IsBroadcastToAllAuthenticatedClients()
+    public async Task Chat_IsBroadcastToAllSignedInClients()
     {
-        await using var server = TestServer.Start();
-        var (alice, aliceWelcome) = await TestClient.ConnectAndHelloAsync(server, "Alice");
-        var (bob, _) = await TestClient.ConnectAndHelloAsync(server, "Bob");
-        var (carol, _) = await TestClient.ConnectAndHelloAsync(server, "Carol");
-        using (alice)
-        using (bob)
-        using (carol)
-        {
-            await alice.SendAsync(new ChatMessage("всем привет"));
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        using var carol = await TestClient.ConnectAndRegisterAsync(server, "Carol");
 
-            foreach (var client in new[] { alice, bob, carol })
-            {
-                var chat = await client.ExpectAsync<ChatBroadcastMessage>();
-                Assert.Equal(new ChatBroadcastMessage(aliceWelcome.SessionId, "Alice", "всем привет"), chat);
-            }
+        await alice.SendAsync(new ChatMessage(alice.Token, "всем привет"));
+
+        foreach (var client in new[] { alice, bob, carol })
+        {
+            var chat = await client.WaitForAsync<ChatBroadcastMessage>();
+            Assert.Equal(new ChatBroadcastMessage(alice.UserId, "Alice", "всем привет"), chat);
         }
     }
 
     [Fact]
     public async Task CoalescedAndFragmentedFrames_AreDecodedInOrder()
     {
-        await using var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "framer");
+        await using var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             byte[] Frame(string text) => FrameEncoder.Encode(MessageSerializer.Serialize(new EchoMessage(text)));
@@ -87,36 +83,24 @@ public class TcpServerTests
     }
 
     [Fact]
-    public async Task MessageBeforeHello_ReturnsNotAuthenticated()
+    public async Task MessageBeforeHello_ReturnsHandshakeRequired()
     {
-        await using var server = TestServer.Start();
+        await using var server = await TestServer.StartAsync();
         using var client = await TestClient.ConnectAsync(server);
 
-        await client.SendAsync(new ChatMessage("hi"));
+        await client.SendAsync(new EchoMessage("hi"));
 
         var error = await client.ExpectAsync<ErrorMessage>();
-        Assert.Equal(ErrorCode.NotAuthenticated, error.Code);
-    }
-
-    [Fact]
-    public async Task InvalidPlayerName_ReturnsErrorAndKeepsConnection()
-    {
-        await using var server = TestServer.Start();
-        using var client = await TestClient.ConnectAsync(server);
-
-        await client.SendAsync(new HelloMessage(ProtocolConstants.Version, "   "));
-        Assert.Equal(ErrorCode.InvalidPlayerName, (await client.ExpectAsync<ErrorMessage>()).Code);
-
-        await client.HelloAsync("valid");
+        Assert.Equal(ErrorCode.HandshakeRequired, error.Code);
     }
 
     [Fact]
     public async Task UnsupportedProtocolVersion_IsRejectedAndDisconnected()
     {
-        await using var server = TestServer.Start();
+        await using var server = await TestServer.StartAsync();
         using var client = await TestClient.ConnectAsync(server);
 
-        await client.SendAsync(new HelloMessage(ProtocolConstants.Version + 1, "future"));
+        await client.SendAsync(new HelloMessage(ProtocolConstants.Version + 1));
 
         var received = await client.ExpectClosedAsync();
         var error = Assert.IsType<ErrorMessage>(Assert.Single(received));
@@ -126,9 +110,9 @@ public class TcpServerTests
     [Fact]
     public async Task ServerFull_RejectsExtraClient()
     {
-        await using var server = TestServer.Start(o => o.MaxClients = 2);
-        var (first, _) = await TestClient.ConnectAndHelloAsync(server, "one");
-        var (second, _) = await TestClient.ConnectAndHelloAsync(server, "two");
+        await using var server = await TestServer.StartAsync(o => o.MaxClients = 2);
+        var (first, _) = await TestClient.ConnectAndHelloAsync(server);
+        var (second, _) = await TestClient.ConnectAndHelloAsync(server);
         using (first)
         using (second)
         {
@@ -144,8 +128,8 @@ public class TcpServerTests
     [Fact]
     public async Task Stop_SendsDisconnectToConnectedClients()
     {
-        var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "last");
+        var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             await server.StopAsync();

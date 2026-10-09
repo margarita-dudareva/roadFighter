@@ -3,19 +3,14 @@ using RoadFighter.Shared.Serialization;
 
 namespace RoadFighter.Shared.Messages;
 
-/// <summary>C→S. Первое сообщение клиента после подключения (handshake).</summary>
-public sealed record HelloMessage(ushort ProtocolVersion, string PlayerName) : IMessage
+/// <summary>C→S. Первое сообщение клиента после подключения: согласование версии протокола.</summary>
+public sealed record HelloMessage(ushort ProtocolVersion) : IMessage
 {
     public PacketType Type => PacketType.Hello;
 
-    public void Write(PayloadWriter writer)
-    {
-        writer.WriteUInt16(ProtocolVersion);
-        writer.WriteString(PlayerName);
-    }
+    public void Write(PayloadWriter writer) => writer.WriteUInt16(ProtocolVersion);
 
-    public static HelloMessage Read(ref PayloadReader reader) =>
-        new(reader.ReadUInt16(), reader.ReadString());
+    public static HelloMessage Read(ref PayloadReader reader) => new(reader.ReadUInt16());
 }
 
 /// <summary>S→C. Ответ на успешный <see cref="HelloMessage"/>.</summary>
@@ -56,4 +51,19 @@ public sealed record ErrorMessage(ErrorCode Code, string Message) : IMessage
 
     public static ErrorMessage Read(ref PayloadReader reader) =>
         new((ErrorCode)reader.ReadUInt16(), reader.ReadString());
+}
+
+/// <summary>S→C. Подтверждение запроса, у которого нет отдельного ответа (выход, приглашение и т.п.).</summary>
+public sealed record AckMessage(PacketType RequestType, string Message) : IMessage
+{
+    public PacketType Type => PacketType.Ack;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteUInt16((ushort)RequestType);
+        writer.WriteString(Message);
+    }
+
+    public static AckMessage Read(ref PayloadReader reader) =>
+        new((PacketType)reader.ReadUInt16(), reader.ReadString());
 }

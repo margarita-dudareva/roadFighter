@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using RoadFighter.Server.Handlers;
 using RoadFighter.Server.Sessions;
 using RoadFighter.Shared.Messages;
@@ -13,28 +15,31 @@ namespace RoadFighter.Server.Networking;
 /// TCP-сервер на «голом» <see cref="Socket"/>: Bind → Listen → цикл Accept.
 /// Каждый клиент обслуживается своей асинхронной <see cref="ClientSession"/>.
 /// </summary>
-public sealed class TcpServer : IAsyncDisposable
+internal sealed class TcpServer : IAsyncDisposable
 {
     private readonly ServerOptions _options;
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
-    private readonly SessionManager _sessions = new();
+    private readonly SessionManager _sessions;
     private readonly IMessageHandler _handler;
     private readonly CancellationTokenSource _cts = new();
+    private readonly ConcurrentDictionary<ClientSession, Task> _sessionTasks = new();
     private Socket? _listener;
     private Task _acceptLoop = Task.CompletedTask;
     private int _state; // 0 — создан, 1 — запущен, 2 — остановлен
 
-    public TcpServer(ServerOptions options, ILoggerFactory loggerFactory)
+    public TcpServer(
+        IOptions<ServerOptions> options,
+        IMessageHandler handler,
+        SessionManager sessions,
+        ILoggerFactory loggerFactory)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(loggerFactory);
-        options.Validate();
-
-        _options = options;
+        _options = options.Value;
+        _options.Validate();
+        _handler = handler;
+        _sessions = sessions;
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<TcpServer>();
-        _handler = new MessageHandler(_sessions, options, loggerFactory.CreateLogger<MessageHandler>());
     }
 
     /// <summary>Фактический адрес прослушивания (полезно при <c>Port = 0</c>).</summary>
@@ -97,7 +102,8 @@ public sealed class TcpServer : IAsyncDisposable
             session.Disconnect("сервер остановлен", shutdown);
         }
 
-        var allClosed = Task.WhenAll(sessions.Select(s => s.Completion));
+        // Ждём не только закрытия сокетов, но и уборки за пользователями (комнаты, статусы в БД).
+        var allClosed = Task.WhenAll(_sessionTasks.Values);
         try
         {
             await allClosed.WaitAsync(timeout ?? _options.DisconnectDrainTimeout * 2);
@@ -173,17 +179,29 @@ public sealed class TcpServer : IAsyncDisposable
             _sessions.Count);
 
         session.Start(token);
-        _ = CleanupWhenClosedAsync(session);
+        _sessionTasks[session] = CleanupWhenClosedAsync(session);
     }
 
     private async Task CleanupWhenClosedAsync(ClientSession session)
     {
         await session.Completion;
+        var name = session.ToString();
+        try
+        {
+            await _handler.OnSessionClosedAsync(session);
+        }
+        catch (Exception ex)
+        {
+            // Например, БД недоступна — сервер продолжает работу.
+            _logger.LogError(ex, "Клиент {Session}: ошибка при уборке после отключения.", name);
+        }
+
         _sessions.Remove(session);
         session.Dispose();
+        _sessionTasks.TryRemove(session, out _);
         _logger.LogInformation(
             "Клиент {Session} отключён: {Reason}. Онлайн: {Count}.",
-            session,
+            name,
             session.CloseReason ?? "неизвестно",
             _sessions.Count);
     }

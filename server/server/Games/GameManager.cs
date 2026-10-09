@@ -1,0 +1,249 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using RoadFighter.Server.Common;
+using RoadFighter.Server.Sessions;
+using RoadFighter.Shared.Messages;
+using RoadFighter.Shared.Protocol;
+
+namespace RoadFighter.Server.Games;
+
+/// <summary>
+/// Менеджер игр: все комнаты (<see cref="GameSession"/>), кто в какой комнате, очередь быстрого поиска.
+/// Замок менеджера защищает только «кто где»; игровое состояние каждой комнаты — под её собственным
+/// замком. Порядок захвата всегда менеджер → комната, поэтому взаимных блокировок нет.
+/// </summary>
+internal sealed class GameManager(
+    IRaceResultsRecorder recorder,
+    IOptions<GameOptions> options,
+    TimeProvider time,
+    ILoggerFactory loggerFactory) : IAsyncDisposable
+{
+    private readonly Lock _sync = new();
+    private readonly Dictionary<int, GameSession> _rooms = [];
+    private readonly Dictionary<long, (GameSession Room, RoomPlayer Player)> _membership = [];
+    private readonly List<RoomPlayer> _quickMatchQueue = [];
+    private readonly ILogger _logger = loggerFactory.CreateLogger<GameManager>();
+    private int _lastRoomId;
+
+    public int RoomCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _rooms.Count;
+            }
+        }
+    }
+
+    /// <summary>Открытые комнаты (приватные и комнаты быстрого поиска не показываются).</summary>
+    public IReadOnlyList<RoomInfo> ListPublicRooms()
+    {
+        lock (_sync)
+        {
+            return _rooms.Values.Where(r => !r.IsPrivate).OrderBy(r => r.Id).Select(r => r.GetInfo()).ToList();
+        }
+    }
+
+    public GameSession? FindRoom(int roomId)
+    {
+        lock (_sync)
+        {
+            return _rooms.GetValueOrDefault(roomId);
+        }
+    }
+
+    public GameSession? GetRoomOf(long userId)
+    {
+        lock (_sync)
+        {
+            return _membership.TryGetValue(userId, out var membership) ? membership.Room : null;
+        }
+    }
+
+    public Result<GameSession> CreateRoom(RoomPlayer host, string name, int maxPlayers, bool isPrivate)
+    {
+        name = name.Trim();
+        if (name.Length == 0)
+        {
+            name = $"Комната {host.Login}";
+        }
+
+        if (name.Length > ProtocolConstants.MaxRoomNameLength
+            || maxPlayers is < ProtocolConstants.MinPlayersPerRoom or > ProtocolConstants.MaxPlayersPerRoom)
+        {
+            return Result<GameSession>.Fail(
+                ErrorCode.InvalidRoomSettings,
+                $"Название до {ProtocolConstants.MaxRoomNameLength} символов, игроков от {ProtocolConstants.MinPlayersPerRoom} до {ProtocolConstants.MaxPlayersPerRoom}.");
+        }
+
+        lock (_sync)
+        {
+            if (EnsureFreeLocked(host.UserId) is { } error)
+            {
+                return error;
+            }
+
+            var room = CreateRoomLocked(name, maxPlayers, isPrivate);
+            room.TryAdd(host);
+            _membership[host.UserId] = (room, host);
+            return Result<GameSession>.Ok(room);
+        }
+    }
+
+    public OperationError? JoinRoom(RoomPlayer player, int roomId)
+    {
+        lock (_sync)
+        {
+            if (EnsureFreeLocked(player.UserId) is { } error)
+            {
+                return error;
+            }
+
+            if (!_rooms.TryGetValue(roomId, out var room))
+            {
+                return new OperationError(ErrorCode.RoomNotFound, $"Комната #{roomId} не найдена.");
+            }
+
+            if (room.TryAdd(player) is { } joinError)
+            {
+                return joinError;
+            }
+
+            _membership[player.UserId] = (room, player);
+            return null;
+        }
+    }
+
+    public OperationError? LeaveRoom(RoomPlayer player, string reason)
+    {
+        GameSession? closedRoom = null;
+        lock (_sync)
+        {
+            if (!_membership.TryGetValue(player.UserId, out var membership) || membership.Player.Session != player.Session)
+            {
+                return new OperationError(ErrorCode.NotInRoom, "Вы не в комнате.");
+            }
+
+            _membership.Remove(player.UserId);
+            var room = membership.Room;
+            room.Remove(membership.Player);
+            if (room.IsEmpty)
+            {
+                _rooms.Remove(room.Id);
+                closedRoom = room;
+            }
+
+            player.Session.Send(new RoomLeftMessage(room.Id, reason));
+        }
+
+        if (closedRoom is not null)
+        {
+            _logger.LogInformation("Комната #{Room} закрыта (пуста). Комнат: {Count}.", closedRoom.Id, RoomCount);
+            _ = closedRoom.DisposeAsync().AsTask();
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Быстрый поиск. Если в очереди кто-то есть — берём случайного соперника, создаём комнату
+    /// и сразу запускаем отсчёт. Иначе ставим игрока в очередь.
+    /// </summary>
+    /// <returns>Созданная комната или <c>null</c>, если игрок поставлен в очередь.</returns>
+    public Result<GameSession?> EnqueueQuickMatch(RoomPlayer player)
+    {
+        lock (_sync)
+        {
+            if (EnsureFreeLocked(player.UserId) is { } error)
+            {
+                return error;
+            }
+
+            if (_quickMatchQueue.Count == 0)
+            {
+                _quickMatchQueue.Add(player);
+                return Result<GameSession?>.Ok(null);
+            }
+
+            var opponent = _quickMatchQueue[Random.Shared.Next(_quickMatchQueue.Count)];
+            _quickMatchQueue.Remove(opponent);
+
+            var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true);
+            foreach (var member in new[] { opponent, player })
+            {
+                room.TryAdd(member, ignorePrivacy: true);
+                _membership[member.UserId] = (room, member);
+            }
+
+            room.StartCountdown(player.UserId, force: true);
+            _logger.LogInformation("Быстрый поиск: {First} против {Second} в комнате #{Room}.", opponent.Login, player.Login, room.Id);
+            return Result<GameSession?>.Ok(room);
+        }
+    }
+
+    public bool CancelQuickMatch(RoomPlayer player)
+    {
+        lock (_sync)
+        {
+            return _quickMatchQueue.RemoveAll(p => p.UserId == player.UserId && p.Session == player.Session) > 0;
+        }
+    }
+
+    /// <summary>Игрок отключился или вышел из аккаунта: убираем его из очереди и комнаты.</summary>
+    public void OnPlayerLeft(RoomPlayer player)
+    {
+        CancelQuickMatch(player);
+        LeaveRoom(player, "отключение");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        GameSession[] rooms;
+        lock (_sync)
+        {
+            rooms = [.. _rooms.Values];
+            _rooms.Clear();
+            _membership.Clear();
+            _quickMatchQueue.Clear();
+        }
+
+        foreach (var room in rooms)
+        {
+            await room.DisposeAsync();
+        }
+    }
+
+    private OperationError? EnsureFreeLocked(long userId)
+    {
+        if (_membership.ContainsKey(userId))
+        {
+            return new OperationError(ErrorCode.AlreadyInRoom, "Вы уже в комнате — сначала выйдите из неё.");
+        }
+
+        if (_quickMatchQueue.Exists(p => p.UserId == userId))
+        {
+            return new OperationError(ErrorCode.AlreadySearching, "Идёт быстрый поиск — сначала отмените его.");
+        }
+
+        return null;
+    }
+
+    private GameSession CreateRoomLocked(string name, int maxPlayers, bool isPrivate)
+    {
+        var id = ++_lastRoomId;
+        var room = new GameSession(
+            id,
+            name,
+            maxPlayers,
+            isPrivate,
+            recorder,
+            options.Value,
+            time,
+            loggerFactory.CreateLogger<GameSession>());
+        _rooms.Add(id, room);
+        room.Start();
+        _logger.LogInformation("Создана комната #{Room} «{Name}». Комнат: {Count}.", id, name, _rooms.Count);
+        return room;
+    }
+}

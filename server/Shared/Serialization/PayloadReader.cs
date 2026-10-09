@@ -57,6 +57,26 @@ public ref struct PayloadReader
 
     public ReadOnlySpan<byte> ReadBytes(int count) => Take(count);
 
+    /// <summary>Читает список в формате <see cref="PayloadWriter.WriteList{T}"/>.</summary>
+    public T[] ReadList<T>(ItemReader<T> readItem)
+    {
+        var count = ReadUInt16();
+
+        // Каждый элемент занимает хотя бы 1 байт — защита от огромного count в мусорном пакете.
+        if (count > Remaining)
+        {
+            throw new ProtocolException($"Список объявляет {count} элементов, а данных осталось {Remaining} B.");
+        }
+
+        var items = new T[count];
+        for (var i = 0; i < count; i++)
+        {
+            items[i] = readItem(ref this);
+        }
+
+        return items;
+    }
+
     /// <summary>Проверяет, что payload прочитан полностью — лишние байты считаются ошибкой протокола.</summary>
     public readonly void EnsureEnd()
     {
@@ -79,3 +99,6 @@ public ref struct PayloadReader
         return slice;
     }
 }
+
+/// <summary>Чтение одного элемента списка (ref struct нельзя передать в обычный Func).</summary>
+public delegate T ItemReader<out T>(ref PayloadReader reader);

@@ -1,0 +1,85 @@
+using RoadFighter.Shared.Protocol;
+using RoadFighter.Shared.Serialization;
+
+namespace RoadFighter.Shared.Messages;
+
+/// <summary>C→S. Запрос своего профиля.</summary>
+public sealed record GetProfileMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.GetProfile;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static GetProfileMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>S→C. Профиль игрока: монеты, статистика, инвентарь и достижения.</summary>
+public sealed record ProfileMessage(
+    long UserId,
+    string Login,
+    int Coins,
+    int BestScore,
+    int RacesPlayed,
+    int Wins,
+    IReadOnlyList<InventoryItemInfo> Inventory,
+    IReadOnlyList<AchievementInfo> Achievements) : IMessage
+{
+    public PacketType Type => PacketType.Profile;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt64(UserId);
+        writer.WriteString(Login);
+        writer.WriteInt32(Coins);
+        writer.WriteInt32(BestScore);
+        writer.WriteInt32(RacesPlayed);
+        writer.WriteInt32(Wins);
+        writer.WriteList(Inventory, static (w, item) => item.Write(w));
+        writer.WriteList(Achievements, static (w, item) => item.Write(w));
+    }
+
+    public static ProfileMessage Read(ref PayloadReader reader) =>
+        new(
+            reader.ReadInt64(),
+            reader.ReadString(),
+            reader.ReadInt32(),
+            reader.ReadInt32(),
+            reader.ReadInt32(),
+            reader.ReadInt32(),
+            reader.ReadList(InventoryItemInfo.Read),
+            reader.ReadList(AchievementInfo.Read));
+}
+
+/// <summary>C→S. Таблица рекордов: лучший результат каждого игрока.</summary>
+public sealed record GetTopScoresMessage(string Token, int Count) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.GetTopScores;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteInt32(Count);
+    }
+
+    public static GetTopScoresMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadInt32());
+}
+
+/// <summary>S→C. Таблица рекордов.</summary>
+public sealed record TopScoresMessage(IReadOnlyList<ScoreEntry> Entries) : IMessage
+{
+    public PacketType Type => PacketType.TopScores;
+
+    public void Write(PayloadWriter writer) => writer.WriteList(Entries, static (w, item) => item.Write(w));
+
+    public static TopScoresMessage Read(ref PayloadReader reader) => new(reader.ReadList(ScoreEntry.Read));
+}
+
+/// <summary>S→C. Получено новое достижение.</summary>
+public sealed record AchievementUnlockedMessage(AchievementInfo Achievement) : IMessage
+{
+    public PacketType Type => PacketType.AchievementUnlocked;
+
+    public void Write(PayloadWriter writer) => Achievement.Write(writer);
+
+    public static AchievementUnlockedMessage Read(ref PayloadReader reader) => new(AchievementInfo.Read(ref reader));
+}

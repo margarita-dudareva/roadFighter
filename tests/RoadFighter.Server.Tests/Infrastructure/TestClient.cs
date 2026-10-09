@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using RoadFighter.Server.Networking;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Networking;
 using RoadFighter.Shared.Protocol;
@@ -9,6 +8,8 @@ namespace RoadFighter.Server.Tests.Infrastructure;
 /// <summary>Минимальный клиент для тестов поверх <see cref="PacketConnection"/>.</summary>
 internal sealed class TestClient : IDisposable
 {
+    public const string DefaultPassword = "password123";
+
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
     private TestClient(PacketConnection connection)
@@ -21,24 +22,49 @@ internal sealed class TestClient : IDisposable
     /// <summary>Отвечать ли автоматически Pong на Ping сервера (как настоящий клиент).</summary>
     public bool AutoPong { get; set; } = true;
 
-    public static async Task<TestClient> ConnectAsync(TcpServer server)
+    /// <summary>Токен после Register/Login.</summary>
+    public string Token { get; private set; } = string.Empty;
+
+    public long UserId { get; private set; }
+
+    public static async Task<TestClient> ConnectAsync(TestServer server)
     {
         var endPoint = server.LocalEndPoint;
         var connection = await PacketConnection.ConnectAsync(endPoint.Address.ToString(), endPoint.Port);
         return new TestClient(connection);
     }
 
-    public static async Task<(TestClient Client, WelcomeMessage Welcome)> ConnectAndHelloAsync(TcpServer server, string name)
+    public static async Task<(TestClient Client, WelcomeMessage Welcome)> ConnectAndHelloAsync(TestServer server)
     {
         var client = await ConnectAsync(server);
-        var welcome = await client.HelloAsync(name);
+        var welcome = await client.HelloAsync();
         return (client, welcome);
     }
 
-    public async Task<WelcomeMessage> HelloAsync(string name)
+    /// <summary>Подключение + Hello + регистрация нового пользователя.</summary>
+    public static async Task<TestClient> ConnectAndRegisterAsync(TestServer server, string login, string password = DefaultPassword)
     {
-        await SendAsync(new HelloMessage(ProtocolConstants.Version, name));
+        var (client, _) = await ConnectAndHelloAsync(server);
+        await client.RegisterAsync(login, password);
+        return client;
+    }
+
+    public async Task<WelcomeMessage> HelloAsync()
+    {
+        await SendAsync(new HelloMessage(ProtocolConstants.Version));
         return await ExpectAsync<WelcomeMessage>();
+    }
+
+    public async Task<AuthSuccessMessage> RegisterAsync(string login, string password = DefaultPassword)
+    {
+        await SendAsync(new RegisterMessage(login, password));
+        return Remember(await ExpectAsync<AuthSuccessMessage>());
+    }
+
+    public async Task<AuthSuccessMessage> LoginAsync(string login, string password = DefaultPassword)
+    {
+        await SendAsync(new LoginMessage(login, password));
+        return Remember(await ExpectAsync<AuthSuccessMessage>());
     }
 
     public ValueTask SendAsync(IMessage message) => Connection.SendAsync(message);
@@ -70,11 +96,36 @@ internal sealed class TestClient : IDisposable
         }
     }
 
+    /// <summary>Следующее сообщение обязано быть типа <typeparamref name="T"/>.</summary>
     public async Task<T> ExpectAsync<T>(TimeSpan? timeout = null)
         where T : IMessage
     {
         var message = await ReceiveAsync(timeout);
         return Assert.IsType<T>(message);
+    }
+
+    /// <summary>
+    /// Ждёт сообщение типа <typeparamref name="T"/>, удовлетворяющее условию, пропуская остальные
+    /// (сервер рассылает много push-уведомлений, порядок которых между собой не гарантирован).
+    /// </summary>
+    public async Task<T> WaitForAsync<T>(Func<T, bool>? predicate = null, TimeSpan? timeout = null)
+        where T : IMessage
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? DefaultTimeout);
+        while (true)
+        {
+            var left = deadline - DateTime.UtcNow;
+            Assert.True(left > TimeSpan.Zero, $"Не дождались {typeof(T).Name}.");
+
+            var message = await ReceiveAsync(left);
+            Assert.True(message is not null, $"Соединение закрыто, а {typeof(T).Name} так и не пришёл.");
+            if (message is T typed && (predicate is null || predicate(typed)))
+            {
+                return typed;
+            }
+
+            Assert.False(message is ErrorMessage && typeof(T) != typeof(ErrorMessage), $"Вместо {typeof(T).Name} пришла ошибка: {message}");
+        }
     }
 
     /// <summary>Читает до закрытия соединения сервером и возвращает всё, что пришло перед этим.</summary>
@@ -97,4 +148,11 @@ internal sealed class TestClient : IDisposable
     }
 
     public void Dispose() => Connection.Dispose();
+
+    private AuthSuccessMessage Remember(AuthSuccessMessage auth)
+    {
+        Token = auth.Token;
+        UserId = auth.UserId;
+        return auth;
+    }
 }

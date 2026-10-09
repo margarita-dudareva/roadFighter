@@ -1,23 +1,20 @@
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
+using RoadFighter.Server.Data;
 using RoadFighter.Server.Networking;
 
 namespace RoadFighter.Server.Hosting;
 
-/// <summary>Связывает жизненный цикл <see cref="TcpServer"/> с Generic Host (старт, Ctrl+C, SIGTERM).</summary>
-internal sealed class TcpServerHostedService(IOptions<ServerOptions> options, ILoggerFactory loggerFactory)
-    : IHostedService, IAsyncDisposable
+/// <summary>
+/// Связывает жизненный цикл сервера с Generic Host: при старте создаёт схему БД и открывает порт,
+/// при остановке (Ctrl+C, SIGTERM) корректно отключает клиентов.
+/// </summary>
+internal sealed class TcpServerHostedService(DatabaseInitializer database, TcpServer server) : IHostedService
 {
-    private readonly TcpServer _server = new(options.Value, loggerFactory);
-
-    public Task StartAsync(CancellationToken cancellationToken)
+    public async Task StartAsync(CancellationToken cancellationToken)
     {
-        _server.Start();
-        return Task.CompletedTask;
+        await database.InitializeAsync(cancellationToken);
+        server.Start();
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => _server.StopAsync();
-
-    public ValueTask DisposeAsync() => _server.DisposeAsync();
+    public Task StopAsync(CancellationToken cancellationToken) => server.StopAsync();
 }

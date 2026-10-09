@@ -30,7 +30,9 @@ internal sealed class ClientSession : IDisposable
     private readonly long _connectedAt = Environment.TickCount64;
     private long _lastReceivedAt;
     private long _lastRttMs = -1;
-    private string? _playerName;
+    private AuthenticatedUser? _user;
+    private int _handshakeCompleted;
+    private int _failedLoginAttempts;
     private string? _closeReason;
 
     public ClientSession(int id, PacketConnection connection, IMessageHandler handler, ServerOptions options, ILogger logger)
@@ -52,9 +54,11 @@ internal sealed class ClientSession : IDisposable
 
     public EndPoint? RemoteEndPoint => _connection.RemoteEndPoint;
 
-    public string? PlayerName => Volatile.Read(ref _playerName);
+    /// <summary>Выполнен ли Hello (согласование версии протокола).</summary>
+    public bool IsHandshakeCompleted => Volatile.Read(ref _handshakeCompleted) != 0;
 
-    public bool IsAuthenticated => PlayerName is not null;
+    /// <summary>Вошедший пользователь или <c>null</c>, если вход не выполнен.</summary>
+    public AuthenticatedUser? User => Volatile.Read(ref _user);
 
     public bool IsClosing => CloseReason is not null;
 
@@ -66,12 +70,25 @@ internal sealed class ClientSession : IDisposable
     /// <summary>Завершается, когда сессия полностью закрыта. Никогда не завершается с ошибкой.</summary>
     public Task Completion { get; private set; } = Task.CompletedTask;
 
-    public override string ToString() => PlayerName is { } name ? $"#{Id} '{name}'" : $"#{Id}";
+    public override string ToString() => User is { } user ? $"#{Id} '{user.Login}'" : $"#{Id}";
 
     public void Start(CancellationToken serverToken) =>
         Completion = Task.Run(() => RunAsync(serverToken), CancellationToken.None);
 
-    public void Authenticate(string playerName) => Volatile.Write(ref _playerName, playerName);
+    /// <summary>Отмечает успешный Hello. Возвращает false, если handshake уже был.</summary>
+    public bool CompleteHandshake() => Interlocked.Exchange(ref _handshakeCompleted, 1) == 0;
+
+    public void SignIn(AuthenticatedUser user)
+    {
+        Volatile.Write(ref _user, user);
+        Interlocked.Exchange(ref _failedLoginAttempts, 0);
+    }
+
+    /// <summary>Сбрасывает вход и возвращает пользователя, который был залогинен.</summary>
+    public AuthenticatedUser? SignOut() => Interlocked.Exchange(ref _user, null);
+
+    /// <summary>Учитывает неудачную попытку входа и возвращает их количество.</summary>
+    public int RegisterFailedLogin() => Interlocked.Increment(ref _failedLoginAttempts);
 
     public void OnPong(PongMessage pong) =>
         Interlocked.Exchange(ref _lastRttMs, Environment.TickCount64 - pong.Timestamp);
@@ -160,8 +177,9 @@ internal sealed class ClientSession : IDisposable
 
                 Volatile.Write(ref _lastReceivedAt, Environment.TickCount64);
                 var message = MessageSerializer.Deserialize(packet.Value);
-                _logger.LogTrace("Клиент {Session} → {Message}", this, message);
-                _handler.Handle(this, message);
+                // Логируем только тип: в сообщениях бывают пароли и токены.
+                _logger.LogTrace("Клиент {Session} → {Type}", this, message.Type);
+                await _handler.HandleAsync(this, message, token);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -213,7 +231,7 @@ internal sealed class ClientSession : IDisposable
             {
                 var now = Environment.TickCount64;
 
-                if (!IsAuthenticated && now - _connectedAt > _options.HandshakeTimeout.TotalMilliseconds)
+                if (!IsHandshakeCompleted && now - _connectedAt > _options.HandshakeTimeout.TotalMilliseconds)
                 {
                     Disconnect("не прислал Hello вовремя", new DisconnectMessage("Handshake timeout"));
                     return;

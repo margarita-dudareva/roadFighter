@@ -1,0 +1,233 @@
+using Microsoft.Extensions.DependencyInjection;
+using RoadFighter.Server.Games;
+using RoadFighter.Server.Tests.Infrastructure;
+using RoadFighter.Shared.Messages;
+using RoadFighter.Shared.Protocol;
+
+namespace RoadFighter.Server.Tests;
+
+/// <summary>Лобби (список, создание, вход, быстрый поиск) и менеджер игр (несколько комнат параллельно).</summary>
+public class LobbyAndGamesTests
+{
+    [Fact]
+    public async Task CreateListJoin_TwoClientsEndUpInSameRoom()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+
+        var room = await CreateRoomAsync(alice, "Трасса 66", maxPlayers: 4);
+
+        await bob.SendAsync(new ListRoomsMessage(bob.Token));
+        var listed = Assert.Single((await bob.WaitForAsync<RoomListMessage>()).Rooms);
+        Assert.Equal(room.RoomId, listed.RoomId);
+        Assert.Equal("Трасса 66", listed.Name);
+
+        await bob.SendAsync(new JoinRoomMessage(bob.Token, listed.RoomId));
+
+        foreach (var client in new[] { alice, bob })
+        {
+            var state = await client.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+            Assert.Equal(room.RoomId, state.Room.RoomId);
+            Assert.Equal(alice.UserId, state.Room.HostUserId);
+        }
+    }
+
+    [Fact]
+    public async Task QuickMatch_PairsTwoRandomPlayersIntoOneRoom()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+
+        await alice.SendAsync(new QuickMatchMessage(alice.Token));
+        Assert.Equal(PacketType.QuickMatch, (await alice.ExpectAsync<AckMessage>()).RequestType);
+
+        await bob.SendAsync(new QuickMatchMessage(bob.Token));
+
+        var aliceRoom = await alice.WaitForAsync<RoomStateMessage>();
+        var bobRoom = await bob.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+        Assert.Equal(aliceRoom.Room.RoomId, bobRoom.Room.RoomId);
+        Assert.Equal(["Alice", "Bob"], bobRoom.Players.Select(p => p.Login).Order());
+
+        // Быстрая игра стартует сама.
+        await alice.WaitForAsync<GameCountdownMessage>();
+        await bob.WaitForAsync<RaceStartedMessage>();
+    }
+
+    [Fact]
+    public async Task QuickMatch_CanBeCancelled()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+
+        await alice.SendAsync(new QuickMatchMessage(alice.Token));
+        await alice.ExpectAsync<AckMessage>();
+        await alice.SendAsync(new QuickMatchMessage(alice.Token));
+        Assert.Equal(ErrorCode.AlreadySearching, (await alice.ExpectAsync<ErrorMessage>()).Code);
+
+        await alice.SendAsync(new CancelQuickMatchMessage(alice.Token));
+        Assert.Equal(PacketType.CancelQuickMatch, (await alice.ExpectAsync<AckMessage>()).RequestType);
+    }
+
+    [Fact]
+    public async Task FullRace_SavesScoresCoinsAndTopScores()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        await PutIntoOneRoomAsync(alice, bob);
+
+        await alice.SendAsync(new StartGameMessage(alice.Token));
+        await alice.WaitForAsync<RaceStartedMessage>();
+        await bob.WaitForAsync<RaceStartedMessage>();
+
+        await alice.SendAsync(new FinishRaceMessage(alice.Token, 1500));
+        await bob.SendAsync(new FinishRaceMessage(bob.Token, 800));
+
+        var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
+        Assert.Equal(
+            [
+                new RaceResultEntry(alice.UserId, "Alice", 1, 1500, true, 1500 / 10 + 50),
+                new RaceResultEntry(bob.UserId, "Bob", 2, 800, true, 800 / 10),
+            ],
+            results);
+
+        await alice.SendAsync(new GetProfileMessage(alice.Token));
+        var profile = await alice.WaitForAsync<ProfileMessage>();
+        Assert.Equal(500 + 200, profile.Coins);
+        Assert.Equal((1500, 1, 1), (profile.BestScore, profile.RacesPlayed, profile.Wins));
+        Assert.Equal(
+            [AchievementCodes.FirstRace, AchievementCodes.FirstWin, AchievementCodes.Score1000],
+            profile.Achievements.Select(a => a.Code).Order());
+
+        await bob.SendAsync(new GetTopScoresMessage(bob.Token, 10));
+        var top = (await bob.WaitForAsync<TopScoresMessage>()).Entries;
+        Assert.Equal([("Alice", 1500), ("Bob", 800)], top.Select(e => (e.Login, e.Score)));
+    }
+
+    [Fact]
+    public async Task TwoRooms_RaceAtTheSameTime()
+    {
+        await using var server = await TestServer.StartAsync();
+        var games = server.Services.GetRequiredService<GameManager>();
+        var players = new List<TestClient>();
+        try
+        {
+            foreach (var login in new[] { "RacerA1", "RacerA2", "RacerB1", "RacerB2" })
+            {
+                players.Add(await TestClient.ConnectAndRegisterAsync(server, login));
+            }
+
+            await PutIntoOneRoomAsync(players[0], players[1]);
+            await PutIntoOneRoomAsync(players[2], players[3]);
+            Assert.Equal(2, games.RoomCount);
+
+            // Обе комнаты стартуют и одновременно находятся в гонке.
+            await players[0].SendAsync(new StartGameMessage(players[0].Token));
+            await players[2].SendAsync(new StartGameMessage(players[2].Token));
+            var started = await Task.WhenAll(players.Select(p => p.WaitForAsync<RaceStartedMessage>()));
+            Assert.Equal(2, started.Select(s => s.RoomId).Distinct().Count());
+
+            var rooms = started.Select(s => games.FindRoom(s.RoomId)!).Distinct().ToList();
+            Assert.All(rooms, r => Assert.Equal(RoomStatus.Racing, r.GetInfo().Status));
+
+            // У каждой комнаты свой работающий игровой цикл.
+            var ticksBefore = rooms.Select(r => r.Ticks).ToList();
+            await Task.Delay(200);
+            Assert.All(rooms.Zip(ticksBefore), x => Assert.True(x.First.Ticks > x.Second));
+
+            // Каждая комната подводит свои итоги независимо.
+            await Task.WhenAll(players.Select((p, i) => p.SendAsync(new FinishRaceMessage(p.Token, 100 * (i + 1))).AsTask()));
+            var results = await Task.WhenAll(players.Select(p => p.WaitForAsync<RaceResultsMessage>()));
+            Assert.Equal(["RacerA2", "RacerB2"], results.Select(r => r.Results[0].Login).Distinct().Order());
+        }
+        finally
+        {
+            players.ForEach(p => p.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task StartGame_RequiresHostAndTwoPlayers()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        var room = await CreateRoomAsync(alice, "solo", 2);
+
+        await alice.SendAsync(new StartGameMessage(alice.Token));
+        Assert.Equal(ErrorCode.NotEnoughPlayers, (await alice.WaitForAsync<ErrorMessage>()).Code);
+
+        await bob.SendAsync(new JoinRoomMessage(bob.Token, room.RoomId));
+        await bob.WaitForAsync<RoomStateMessage>();
+        await bob.SendAsync(new StartGameMessage(bob.Token));
+        Assert.Equal(ErrorCode.NotRoomHost, (await bob.WaitForAsync<ErrorMessage>()).Code);
+    }
+
+    [Fact]
+    public async Task FullRoom_RejectsThirdPlayer()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        using var carol = await TestClient.ConnectAndRegisterAsync(server, "Carol");
+        var room = await PutIntoOneRoomAsync(alice, bob);
+
+        await carol.SendAsync(new JoinRoomMessage(carol.Token, room.RoomId));
+        Assert.Equal(ErrorCode.RoomFull, (await carol.WaitForAsync<ErrorMessage>()).Code);
+    }
+
+    [Fact]
+    public async Task HostLeaving_PassesHostAndEmptyRoomIsClosed()
+    {
+        await using var server = await TestServer.StartAsync();
+        var games = server.Services.GetRequiredService<GameManager>();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        await PutIntoOneRoomAsync(alice, bob);
+
+        await alice.SendAsync(new LeaveRoomMessage(alice.Token));
+        await alice.WaitForAsync<RoomLeftMessage>();
+        var state = await bob.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 1);
+        Assert.Equal(bob.UserId, state.Room.HostUserId);
+
+        // Последний игрок отключился — комната удаляется.
+        bob.Dispose();
+        await server.WaitForClientsAsync(1);
+        Assert.Equal(0, games.RoomCount);
+    }
+
+    [Fact]
+    public async Task OpponentDisconnectDuringRace_StillProducesResults()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        await PutIntoOneRoomAsync(alice, bob);
+
+        await alice.SendAsync(new StartGameMessage(alice.Token));
+        await alice.WaitForAsync<RaceStartedMessage>();
+        bob.Connection.Abort();
+
+        await alice.SendAsync(new FinishRaceMessage(alice.Token, 300));
+        var result = Assert.Single((await alice.WaitForAsync<RaceResultsMessage>()).Results);
+        Assert.Equal(("Alice", 1, true), (result.Login, result.Place, result.Finished));
+    }
+
+    private static async Task<RoomInfo> CreateRoomAsync(TestClient host, string name, byte maxPlayers, bool isPrivate = false)
+    {
+        await host.SendAsync(new CreateRoomMessage(host.Token, name, maxPlayers, isPrivate));
+        return (await host.WaitForAsync<RoomStateMessage>()).Room;
+    }
+
+    /// <summary>Хост создаёт комнату на двоих, второй входит. Оба получают состояние с двумя игроками.</summary>
+    private static async Task<RoomInfo> PutIntoOneRoomAsync(TestClient host, TestClient guest)
+    {
+        var room = await CreateRoomAsync(host, $"room-{host.UserId}", 2);
+        await guest.SendAsync(new JoinRoomMessage(guest.Token, room.RoomId));
+        await host.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+        await guest.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+        return room;
+    }
+}

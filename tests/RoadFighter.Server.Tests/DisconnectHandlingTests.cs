@@ -10,9 +10,9 @@ public class DisconnectHandlingTests
     [Fact]
     public async Task AbruptDisconnect_DoesNotAffectOtherClients()
     {
-        await using var server = TestServer.Start();
-        var (crasher, _) = await TestClient.ConnectAndHelloAsync(server, "crasher");
-        var (survivor, _) = await TestClient.ConnectAndHelloAsync(server, "survivor");
+        await using var server = await TestServer.StartAsync();
+        var (crasher, _) = await TestClient.ConnectAndHelloAsync(server);
+        var (survivor, _) = await TestClient.ConnectAndHelloAsync(server);
         using (survivor)
         {
             crasher.Connection.Abort(); // RST, без Disconnect
@@ -21,7 +21,7 @@ public class DisconnectHandlingTests
             await AssertEchoWorksAsync(survivor);
 
             // Сервер продолжает принимать новых клиентов.
-            var (newcomer, _) = await TestClient.ConnectAndHelloAsync(server, "newcomer");
+            var (newcomer, _) = await TestClient.ConnectAndHelloAsync(server);
             using (newcomer)
             {
                 await AssertEchoWorksAsync(newcomer);
@@ -32,8 +32,8 @@ public class DisconnectHandlingTests
     [Fact]
     public async Task ClientDisconnectMessage_ClosesSessionGracefully()
     {
-        await using var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "polite");
+        await using var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             await client.SendAsync(new DisconnectMessage("bye"));
@@ -46,9 +46,9 @@ public class DisconnectHandlingTests
     [Fact]
     public async Task GarbageBytes_DisconnectOnlyTheOffender()
     {
-        await using var server = TestServer.Start();
-        var (offender, _) = await TestClient.ConnectAndHelloAsync(server, "offender");
-        var (bystander, _) = await TestClient.ConnectAndHelloAsync(server, "bystander");
+        await using var server = await TestServer.StartAsync();
+        var (offender, _) = await TestClient.ConnectAndHelloAsync(server);
+        var (bystander, _) = await TestClient.ConnectAndHelloAsync(server);
         using (offender)
         using (bystander)
         {
@@ -67,8 +67,8 @@ public class DisconnectHandlingTests
     [Fact]
     public async Task UnknownPacketType_DisconnectsWithProtocolViolation()
     {
-        await using var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "hacker");
+        await using var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             await client.Connection.SendAsync(new Packet((PacketType)0x7FFF, new byte[] { 1, 2, 3 }));
@@ -81,9 +81,9 @@ public class DisconnectHandlingTests
     [Fact]
     public async Task ManyClientsDroppingAtOnce_ServerStaysHealthy()
     {
-        await using var server = TestServer.Start();
+        await using var server = await TestServer.StartAsync();
         var clients = await Task.WhenAll(Enumerable.Range(0, 20)
-            .Select(i => TestClient.ConnectAndHelloAsync(server, $"bot{i}")));
+            .Select(i => TestClient.ConnectAndHelloAsync(server)));
         await server.WaitForClientsAsync(20);
 
         // Половина обрывается, половина уходит штатно.
@@ -101,7 +101,7 @@ public class DisconnectHandlingTests
         }));
 
         await server.WaitForClientsAsync(0);
-        var (fresh, _) = await TestClient.ConnectAndHelloAsync(server, "fresh");
+        var (fresh, _) = await TestClient.ConnectAndHelloAsync(server);
         using (fresh)
         {
             await AssertEchoWorksAsync(fresh);

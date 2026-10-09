@@ -1,0 +1,20 @@
+using RoadFighter.Server.Sessions;
+using RoadFighter.Shared.Messages;
+
+namespace RoadFighter.Server.Games;
+
+/// <summary>Игрок в комнате или в очереди быстрого поиска.</summary>
+internal sealed record RoomPlayer(long UserId, string Login, ClientSession Session);
+
+/// <summary>Место игрока по итогам гонки (до начисления наград).</summary>
+internal sealed record RaceStanding(long UserId, string Login, int Place, int Score, bool Finished);
+
+/// <summary>Сохраняет итоги гонки и начисляет награды.</summary>
+internal interface IRaceResultsRecorder
+{
+    /// <summary>Сохраняет результаты и начисляет монеты.</summary>
+    Task<IReadOnlyList<RaceResultEntry>> RecordAsync(int roomId, IReadOnlyList<RaceStanding> standings, CancellationToken cancellationToken);
+
+    /// <summary>Выдаёт достижения — вызывается после того, как игроки получили итоги.</summary>
+    Task GrantAchievementsAsync(IReadOnlyList<RaceResultEntry> results, CancellationToken cancellationToken);
+}

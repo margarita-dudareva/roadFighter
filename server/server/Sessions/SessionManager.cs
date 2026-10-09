@@ -25,14 +25,14 @@ internal sealed class SessionManager
 
     public void Remove(ClientSession session) => _sessions.TryRemove(session.Id, out _);
 
-    /// <summary>Рассылает сообщение всем клиентам, прошедшим handshake.</summary>
+    /// <summary>Рассылает сообщение всем вошедшим пользователям.</summary>
     public void BroadcastToAuthenticated(IMessage message)
     {
         // Сериализуем один раз, а не для каждого получателя.
         var packet = MessageSerializer.Serialize(message);
         foreach (var session in _sessions.Values)
         {
-            if (session.IsAuthenticated)
+            if (session.User is not null)
             {
                 session.Send(packet);
             }

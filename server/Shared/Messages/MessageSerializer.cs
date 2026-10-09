@@ -24,11 +24,51 @@ public static class MessageSerializer
             PacketType.Welcome => WelcomeMessage.Read(ref reader),
             PacketType.Disconnect => DisconnectMessage.Read(ref reader),
             PacketType.Error => ErrorMessage.Read(ref reader),
+            PacketType.Ack => AckMessage.Read(ref reader),
+
             PacketType.Ping => PingMessage.Read(ref reader),
             PacketType.Pong => PongMessage.Read(ref reader),
+
             PacketType.Echo => EchoMessage.Read(ref reader),
             PacketType.Chat => ChatMessage.Read(ref reader),
             PacketType.ChatBroadcast => ChatBroadcastMessage.Read(ref reader),
+
+            PacketType.Register => RegisterMessage.Read(ref reader),
+            PacketType.Login => LoginMessage.Read(ref reader),
+            PacketType.AuthSuccess => AuthSuccessMessage.Read(ref reader),
+            PacketType.Logout => LogoutMessage.Read(ref reader),
+
+            PacketType.GetProfile => GetProfileMessage.Read(ref reader),
+            PacketType.Profile => ProfileMessage.Read(ref reader),
+            PacketType.GetTopScores => GetTopScoresMessage.Read(ref reader),
+            PacketType.TopScores => TopScoresMessage.Read(ref reader),
+            PacketType.AchievementUnlocked => AchievementUnlockedMessage.Read(ref reader),
+
+            PacketType.AddFriend => AddFriendMessage.Read(ref reader),
+            PacketType.RemoveFriend => RemoveFriendMessage.Read(ref reader),
+            PacketType.GetFriends => GetFriendsMessage.Read(ref reader),
+            PacketType.FriendList => FriendListMessage.Read(ref reader),
+            PacketType.FriendUpdate => FriendUpdateMessage.Read(ref reader),
+            PacketType.FriendRemoved => FriendRemovedMessage.Read(ref reader),
+
+            PacketType.ListRooms => ListRoomsMessage.Read(ref reader),
+            PacketType.RoomList => RoomListMessage.Read(ref reader),
+            PacketType.CreateRoom => CreateRoomMessage.Read(ref reader),
+            PacketType.JoinRoom => JoinRoomMessage.Read(ref reader),
+            PacketType.LeaveRoom => LeaveRoomMessage.Read(ref reader),
+            PacketType.RoomState => RoomStateMessage.Read(ref reader),
+            PacketType.RoomLeft => RoomLeftMessage.Read(ref reader),
+            PacketType.QuickMatch => QuickMatchMessage.Read(ref reader),
+            PacketType.CancelQuickMatch => CancelQuickMatchMessage.Read(ref reader),
+            PacketType.InviteToRoom => InviteToRoomMessage.Read(ref reader),
+            PacketType.RoomInvite => RoomInviteMessage.Read(ref reader),
+
+            PacketType.StartGame => StartGameMessage.Read(ref reader),
+            PacketType.GameCountdown => GameCountdownMessage.Read(ref reader),
+            PacketType.RaceStarted => RaceStartedMessage.Read(ref reader),
+            PacketType.FinishRace => FinishRaceMessage.Read(ref reader),
+            PacketType.RaceResults => RaceResultsMessage.Read(ref reader),
+
             _ => throw new ProtocolException($"Неизвестный тип пакета 0x{(ushort)packet.Type:X4}."),
         };
         reader.EnsureEnd();

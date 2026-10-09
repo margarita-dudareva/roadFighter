@@ -1,0 +1,145 @@
+using RoadFighter.Shared.Protocol;
+using RoadFighter.Shared.Serialization;
+
+namespace RoadFighter.Shared.Messages;
+
+/// <summary>C→S. Список открытых (не приватных) комнат.</summary>
+public sealed record ListRoomsMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.ListRooms;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static ListRoomsMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>S→C. Список комнат.</summary>
+public sealed record RoomListMessage(IReadOnlyList<RoomInfo> Rooms) : IMessage
+{
+    public PacketType Type => PacketType.RoomList;
+
+    public void Write(PayloadWriter writer) => writer.WriteList(Rooms, static (w, item) => item.Write(w));
+
+    public static RoomListMessage Read(ref PayloadReader reader) => new(reader.ReadList(RoomInfo.Read));
+}
+
+/// <summary>C→S. Создать комнату и войти в неё хостом. В приватную комнату можно войти только по приглашению.</summary>
+public sealed record CreateRoomMessage(string Token, string Name, byte MaxPlayers, bool IsPrivate) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.CreateRoom;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteString(Name);
+        writer.WriteByte(MaxPlayers);
+        writer.WriteBool(IsPrivate);
+    }
+
+    public static CreateRoomMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadString(), reader.ReadString(), reader.ReadByte(), reader.ReadBool());
+}
+
+/// <summary>C→S. Войти в комнату по id (в том числе по приглашению).</summary>
+public sealed record JoinRoomMessage(string Token, int RoomId) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.JoinRoom;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteInt32(RoomId);
+    }
+
+    public static JoinRoomMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadInt32());
+}
+
+/// <summary>C→S. Выйти из текущей комнаты.</summary>
+public sealed record LeaveRoomMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.LeaveRoom;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static LeaveRoomMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>S→C. Состояние комнаты — рассылается всем её игрокам при любом изменении.</summary>
+public sealed record RoomStateMessage(RoomInfo Room, IReadOnlyList<RoomPlayerInfo> Players) : IMessage
+{
+    public PacketType Type => PacketType.RoomState;
+
+    public void Write(PayloadWriter writer)
+    {
+        Room.Write(writer);
+        writer.WriteList(Players, static (w, item) => item.Write(w));
+    }
+
+    public static RoomStateMessage Read(ref PayloadReader reader) =>
+        new(RoomInfo.Read(ref reader), reader.ReadList(RoomPlayerInfo.Read));
+}
+
+/// <summary>S→C. Игрок покинул комнату (сам или комната закрыта).</summary>
+public sealed record RoomLeftMessage(int RoomId, string Reason) : IMessage
+{
+    public PacketType Type => PacketType.RoomLeft;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt32(RoomId);
+        writer.WriteString(Reason);
+    }
+
+    public static RoomLeftMessage Read(ref PayloadReader reader) => new(reader.ReadInt32(), reader.ReadString());
+}
+
+/// <summary>C→S. Быстрый поиск: сервер сведёт со случайным соперником из очереди.</summary>
+public sealed record QuickMatchMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.QuickMatch;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static QuickMatchMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>C→S. Отменить быстрый поиск.</summary>
+public sealed record CancelQuickMatchMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.CancelQuickMatch;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static CancelQuickMatchMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>C→S. Пригласить друга (он должен быть онлайн) в свою текущую комнату.</summary>
+public sealed record InviteToRoomMessage(string Token, string FriendLogin) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.InviteToRoom;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteString(FriendLogin);
+    }
+
+    public static InviteToRoomMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadString());
+}
+
+/// <summary>S→C. Приглашение в комнату от друга. Принять — отправить <see cref="JoinRoomMessage"/>.</summary>
+public sealed record RoomInviteMessage(int RoomId, string RoomName, long FromUserId, string FromLogin) : IMessage
+{
+    public PacketType Type => PacketType.RoomInvite;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt32(RoomId);
+        writer.WriteString(RoomName);
+        writer.WriteInt64(FromUserId);
+        writer.WriteString(FromLogin);
+    }
+
+    public static RoomInviteMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadInt32(), reader.ReadString(), reader.ReadInt64(), reader.ReadString());
+}

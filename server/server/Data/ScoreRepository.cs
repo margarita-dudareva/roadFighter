@@ -1,0 +1,107 @@
+using Npgsql;
+using RoadFighter.Shared.Messages;
+
+namespace RoadFighter.Server.Data;
+
+/// <summary>Итог гонки для одного игрока, который нужно сохранить.</summary>
+internal sealed record RaceRecord(long UserId, int Score, int Place, int Players, bool Finished, int CoinsEarned);
+
+internal sealed record TopScoreRecord(long UserId, byte[] LoginEncrypted, int Score, DateTime AchievedAt);
+
+internal sealed record PlayerStats(int BestScore, int RacesPlayed, int Wins);
+
+internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
+{
+    /// <summary>Сохраняет результаты гонки и начисляет монеты — одной транзакцией.</summary>
+    public async Task SaveRaceAsync(IReadOnlyCollection<RaceRecord> records, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var batch = new NpgsqlBatch(connection, transaction);
+
+        foreach (var record in records)
+        {
+            if (record.Finished)
+            {
+                var insertScore = new NpgsqlBatchCommand(
+                    "INSERT INTO scores (user_id, score, place, players) VALUES ($1, $2, $3, $4)");
+                insertScore.Parameters.AddWithValue(record.UserId);
+                insertScore.Parameters.AddWithValue(record.Score);
+                insertScore.Parameters.AddWithValue((short)record.Place);
+                insertScore.Parameters.AddWithValue((short)record.Players);
+                batch.BatchCommands.Add(insertScore);
+            }
+
+            if (record.CoinsEarned > 0)
+            {
+                var addCoins = new NpgsqlBatchCommand(
+                    """
+                    INSERT INTO inventory (user_id, item_type, item_code, quantity)
+                    VALUES ($1, $2, $3, $4)
+                    ON CONFLICT (user_id, item_type, item_code)
+                    DO UPDATE SET quantity = inventory.quantity + EXCLUDED.quantity
+                    """);
+                addCoins.Parameters.AddWithValue(record.UserId);
+                addCoins.Parameters.AddWithValue((short)ItemType.Coins);
+                addCoins.Parameters.AddWithValue(ItemCodes.Coins);
+                addCoins.Parameters.AddWithValue(record.CoinsEarned);
+                batch.BatchCommands.Add(addCoins);
+            }
+        }
+
+        if (batch.BatchCommands.Count > 0)
+        {
+            await batch.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>Топ игроков по лучшему результату (по одной строке на игрока).</summary>
+    public async Task<IReadOnlyList<TopScoreRecord>> GetTopAsync(int count, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT best.user_id, u.login_encrypted, best.score, best.achieved_at
+            FROM (
+                SELECT DISTINCT ON (user_id) user_id, score, achieved_at
+                FROM scores
+                ORDER BY user_id, score DESC, achieved_at
+            ) best
+            JOIN users u ON u.id = best.user_id
+            ORDER BY best.score DESC, best.achieved_at
+            LIMIT @count
+            """);
+        command.Parameters.AddWithValue("count", count);
+
+        var result = new List<TopScoreRecord>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(new TopScoreRecord(
+                reader.GetInt64(0),
+                reader.GetFieldValue<byte[]>(1),
+                reader.GetInt32(2),
+                reader.GetDateTime(3)));
+        }
+
+        return result;
+    }
+
+    public async Task<PlayerStats> GetStatsAsync(long userId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT COALESCE(MAX(score), 0),
+                   COUNT(*),
+                   COUNT(*) FILTER (WHERE place = 1 AND players > 1)
+            FROM scores
+            WHERE user_id = @id
+            """);
+        command.Parameters.AddWithValue("id", userId);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.ReadAsync(cancellationToken);
+        return new PlayerStats(reader.GetInt32(0), (int)reader.GetInt64(1), (int)reader.GetInt64(2));
+    }
+}

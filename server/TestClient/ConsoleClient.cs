@@ -15,16 +15,39 @@ namespace RoadFighter.TestClient;
 internal sealed class ConsoleClient(string host, int port) : IDisposable
 {
     private const string HelpText = """
-        Команды:
-          connect [host] [port]   подключиться (по умолчанию — к последнему адресу)
-          hello <имя>             handshake (Hello)
+        Соединение:
+          connect [host] [port]   подключиться (Hello отправляется автоматически)
           ping                    Ping серверу, в ответе будет RTT
-          echo <текст>            Echo — сервер вернёт текст
-          chat <текст>            сообщение в общий чат (видят все клиенты)
+          echo <текст>            Echo — сервер вернёт текст (работает без входа)
           bye [причина]           штатно выйти (Disconnect)
           drop                    оборвать соединение без Disconnect (RST)
 
+        Аккаунт:
+          register <логин> <пароль>   регистрация (сразу выполняет вход)
+          login <логин> <пароль>      вход
+          logout                      выход из аккаунта
+          token [значение]            показать токен / подставить свой (проверка чужого токена)
+          profile                     монеты, рекорд, инвентарь, достижения
+          top [n]                     таблица рекордов
+
+        Друзья:
+          friends                 список друзей с онлайн-статусом
+          addfriend <логин>       добавить в друзья
+          unfriend <логин>        удалить из друзей
+          invite <логин>          пригласить друга в свою комнату
+          chat <текст>            сообщение в общий чат
+
+        Лобби и игра:
+          rooms                               список открытых комнат
+          create <название> [2-4] [private]   создать комнату
+          join <id>                           войти в комнату (в т.ч. по приглашению)
+          leave                               выйти из комнаты
+          quick | unquick                     быстрый поиск соперника / отмена
+          start                               запустить гонку (только хост)
+          finish <очки>                       финишировать с результатом
+
         Отладка фрейминга:
+          hello                   отправить Hello вручную
           raw <тип> [hex]         кадр с любым типом и payload, тип: Echo | 32 | 0x0020
           bytes <hex>             сырые байты без заголовка (мусор для сервера)
           burst <n> <текст>       n Echo-кадров одним Send — проверка склейки
@@ -40,8 +63,11 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
 
     private static readonly string[] Commands =
     [
-        "connect", "hello", "ping", "echo", "chat", "bye", "drop", "raw", "bytes",
-        "burst", "slow", "hex", "autopong", "heartbeat", "help", "quit",
+        "connect", "ping", "echo", "bye", "drop",
+        "register", "login", "logout", "token", "profile", "top",
+        "friends", "addfriend", "unfriend", "invite", "chat",
+        "rooms", "create", "join", "leave", "quick", "unquick", "start", "finish",
+        "hello", "raw", "bytes", "burst", "slow", "hex", "autopong", "heartbeat", "help", "quit",
     ];
 
     private readonly ConsoleUi _ui = new(Commands);
@@ -51,8 +77,8 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
     private CancellationTokenSource? _receiveCts;
     private volatile bool _autoPong = true;
     private volatile bool _showHeartbeat;
-    private volatile string? _pendingName;
-    private volatile string? _playerName;
+    private volatile string? _token;
+    private volatile string? _login;
 
     public async Task RunAsync()
     {
@@ -104,8 +130,84 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 break;
 
             case "hello":
-                _pendingName = RequireArgument(rest, "имя");
-                await SendAsync(new HelloMessage(ProtocolConstants.Version, _pendingName));
+                await SendAsync(new HelloMessage(ProtocolConstants.Version));
+                break;
+
+            case "register" or "login":
+                var (login, password) = SplitFirst(RequireArgument(rest, "логин"));
+                RequireArgument(password, "пароль");
+                await SendAsync(command.Equals("register", StringComparison.OrdinalIgnoreCase)
+                    ? new RegisterMessage(login, password)
+                    : new LoginMessage(login, password));
+                break;
+
+            case "logout":
+                await SendAsync(new LogoutMessage(Token));
+                break;
+
+            case "token":
+                if (rest.Length > 0)
+                {
+                    _token = rest;
+                }
+
+                Print(ConsoleColor.Yellow, $"Токен: {_token ?? "(нет — выполните login)"}");
+                break;
+
+            case "profile":
+                await SendAsync(new GetProfileMessage(Token));
+                break;
+
+            case "top":
+                await SendAsync(new GetTopScoresMessage(Token, rest.Length > 0 ? int.Parse(rest, CultureInfo.InvariantCulture) : 10));
+                break;
+
+            case "friends":
+                await SendAsync(new GetFriendsMessage(Token));
+                break;
+
+            case "addfriend":
+                await SendAsync(new AddFriendMessage(Token, RequireArgument(rest, "логин")));
+                break;
+
+            case "unfriend":
+                await SendAsync(new RemoveFriendMessage(Token, RequireArgument(rest, "логин")));
+                break;
+
+            case "invite":
+                await SendAsync(new InviteToRoomMessage(Token, RequireArgument(rest, "логин")));
+                break;
+
+            case "rooms":
+                await SendAsync(new ListRoomsMessage(Token));
+                break;
+
+            case "create":
+                await SendAsync(ParseCreateRoom(rest));
+                break;
+
+            case "join":
+                await SendAsync(new JoinRoomMessage(Token, int.Parse(RequireArgument(rest, "id"), CultureInfo.InvariantCulture)));
+                break;
+
+            case "leave":
+                await SendAsync(new LeaveRoomMessage(Token));
+                break;
+
+            case "quick":
+                await SendAsync(new QuickMatchMessage(Token));
+                break;
+
+            case "unquick":
+                await SendAsync(new CancelQuickMatchMessage(Token));
+                break;
+
+            case "start":
+                await SendAsync(new StartGameMessage(Token));
+                break;
+
+            case "finish":
+                await SendAsync(new FinishRaceMessage(Token, int.Parse(RequireArgument(rest, "очки"), CultureInfo.InvariantCulture)));
                 break;
 
             case "ping":
@@ -117,7 +219,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 break;
 
             case "chat":
-                await SendAsync(new ChatMessage(RequireArgument(rest, "текст")));
+                await SendAsync(new ChatMessage(Token, RequireArgument(rest, "текст")));
                 break;
 
             case "bye":
@@ -187,7 +289,8 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
             _receiveCts = receiveCts;
             UpdatePrompt();
             _ = ReceiveLoopAsync(connection, receiveCts.Token);
-            Print(ConsoleColor.Green, $"Подключено к {connection.RemoteEndPoint}. Теперь: hello <имя>");
+            Print(ConsoleColor.Green, $"Подключено к {connection.RemoteEndPoint}. Теперь: register или login");
+            await SendAsync(new HelloMessage(ProtocolConstants.Version));
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException)
         {
@@ -219,8 +322,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
         _receiveCts = null;
 
         var connection = Interlocked.Exchange(ref _connection, null);
-        _playerName = null;
-        UpdatePrompt();
+        ForgetAccount();
         if (abort)
         {
             connection?.Abort();
@@ -268,8 +370,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
         Print(ConsoleColor.Yellow, $"Соединение потеряно: {reason}. Для переподключения: connect");
         if (Interlocked.CompareExchange(ref _connection, null, connection) == connection)
         {
-            _playerName = null;
-            UpdatePrompt();
+            ForgetAccount();
             connection.Close();
         }
     }
@@ -306,14 +407,28 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 PrintIncoming($"Pong, RTT = {Environment.TickCount64 - pong.Timestamp} мс");
                 break;
 
-            case WelcomeMessage:
-                _playerName = _pendingName;
+            case AuthSuccessMessage auth:
+                _token = auth.Token;
+                _login = auth.Login;
                 UpdatePrompt();
-                PrintIncoming(message.ToString()!);
+                PrintIncoming(MessageFormatter.Format(message));
+                break;
+
+            case AckMessage { RequestType: PacketType.Logout }:
+                ForgetAccount();
+                PrintIncoming(MessageFormatter.Format(message));
+                break;
+
+            case RoomInviteMessage invite:
+                Print(ConsoleColor.Magenta, $"← {MessageFormatter.Format(message)}  → принять: join {invite.RoomId}");
+                break;
+
+            case ErrorMessage:
+                Print(ConsoleColor.Red, $"← {MessageFormatter.Format(message)}");
                 break;
 
             default:
-                PrintIncoming(message.ToString()!);
+                PrintIncoming(MessageFormatter.Format(message));
                 break;
         }
     }
@@ -321,7 +436,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
     private async Task SendAsync(IMessage message)
     {
         await RequireConnection().SendAsync(message);
-        PrintOutgoing(message.ToString()!);
+        PrintOutgoing(MessageFormatter.Format(message));
     }
 
     private async Task SendRawPacketAsync(string args)
@@ -368,6 +483,45 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
             await connection.SendRawAsync(frame.AsMemory(i, 1));
             await Task.Delay(delayMs);
         }
+    }
+
+    /// <summary>
+    /// Токен для запросов. Если входа не было — пустая строка: сервер должен отклонить такую
+    /// команду, это удобно проверять руками.
+    /// </summary>
+    private string Token => _token ?? string.Empty;
+
+    private void ForgetAccount()
+    {
+        _token = null;
+        _login = null;
+        UpdatePrompt();
+    }
+
+    /// <summary><c>create &lt;название&gt; [2-4] [private]</c> — параметры разбираются с конца.</summary>
+    private CreateRoomMessage ParseCreateRoom(string args)
+    {
+        var name = args;
+        var isPrivate = false;
+        byte maxPlayers = 2;
+
+        var (head, last) = SplitLast(name);
+        if (last.Equals("private", StringComparison.OrdinalIgnoreCase))
+        {
+            (name, isPrivate) = (head, true);
+            (head, last) = SplitLast(name);
+        }
+
+        if (head.Length > 0 && byte.TryParse(last, CultureInfo.InvariantCulture, out var players))
+        {
+            (name, maxPlayers) = (head, players);
+        }
+        else if (byte.TryParse(name, CultureInfo.InvariantCulture, out players))
+        {
+            (name, maxPlayers) = (string.Empty, players);
+        }
+
+        return new CreateRoomMessage(Token, name, maxPlayers, isPrivate);
     }
 
     private PacketConnection RequireConnection() =>
@@ -440,7 +594,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
 
         var address = new ConsoleUi.PromptSegment($"{_host}:{_port}", ConsoleColor.Cyan);
         var arrow = new ConsoleUi.PromptSegment(" > ", ConsoleColor.White);
-        if (_playerName is { } name)
+        if (_login is { } name)
         {
             _ui.SetPrompt(new(name, ConsoleColor.Green), new("@", ConsoleColor.DarkGray), address, arrow);
         }

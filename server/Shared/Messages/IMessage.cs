@@ -14,3 +14,12 @@ public interface IMessage
 
     void Write(PayloadWriter writer);
 }
+
+/// <summary>
+/// Запрос, доступный только после входа. Первое поле payload — токен сессии из
+/// <see cref="AuthSuccessMessage"/>; сервер проверяет его на каждом таком запросе.
+/// </summary>
+public interface IAuthenticatedRequest : IMessage
+{
+    string Token { get; }
+}

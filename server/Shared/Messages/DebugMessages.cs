@@ -3,7 +3,7 @@ using RoadFighter.Shared.Serialization;
 
 namespace RoadFighter.Shared.Messages;
 
-/// <summary>C↔S. Сервер возвращает текст отправителю без изменений (отладка протокола).</summary>
+/// <summary>C↔S. Сервер возвращает текст отправителю без изменений (отладка протокола, доступно без входа).</summary>
 public sealed record EchoMessage(string Text) : IMessage
 {
     public PacketType Type => PacketType.Echo;
@@ -14,27 +14,31 @@ public sealed record EchoMessage(string Text) : IMessage
 }
 
 /// <summary>C→S. Сообщение в общий чат.</summary>
-public sealed record ChatMessage(string Text) : IMessage
+public sealed record ChatMessage(string Token, string Text) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.Chat;
 
-    public void Write(PayloadWriter writer) => writer.WriteString(Text);
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteString(Text);
+    }
 
-    public static ChatMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+    public static ChatMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadString());
 }
 
-/// <summary>S→C. Рассылка сообщения чата всем подключённым игрокам.</summary>
-public sealed record ChatBroadcastMessage(int SenderId, string SenderName, string Text) : IMessage
+/// <summary>S→C. Рассылка сообщения чата всем вошедшим игрокам.</summary>
+public sealed record ChatBroadcastMessage(long SenderId, string SenderLogin, string Text) : IMessage
 {
     public PacketType Type => PacketType.ChatBroadcast;
 
     public void Write(PayloadWriter writer)
     {
-        writer.WriteInt32(SenderId);
-        writer.WriteString(SenderName);
+        writer.WriteInt64(SenderId);
+        writer.WriteString(SenderLogin);
         writer.WriteString(Text);
     }
 
     public static ChatBroadcastMessage Read(ref PayloadReader reader) =>
-        new(reader.ReadInt32(), reader.ReadString(), reader.ReadString());
+        new(reader.ReadInt64(), reader.ReadString(), reader.ReadString());
 }

@@ -3,11 +3,16 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using RoadFighter.Server;
+using RoadFighter.Server.Data;
+using RoadFighter.Server.Games;
 using RoadFighter.Server.Hosting;
+using RoadFighter.Server.Security;
 
-// Настройки: appsettings.json → переменные окружения (RF_Server__Port=...) → аргументы (--Server:Port=7777).
+// Настройки (по возрастанию приоритета): appsettings.json → переменные окружения
+// (RF_Database__ConnectionString=...) → аргументы командной строки (--Server:Port=7777).
 var builder = Host.CreateApplicationBuilder(args);
 builder.Configuration.AddEnvironmentVariables(prefix: "RF_");
+builder.Configuration.AddCommandLine(args);
 
 builder.Logging.ClearProviders();
 builder.Logging.AddSimpleConsole(o =>
@@ -26,6 +31,20 @@ builder.Services
     })
     .ValidateOnStart();
 
+builder.Services
+    .AddOptions<GameOptions>()
+    .Bind(builder.Configuration.GetSection(GameOptions.SectionName))
+    .Validate(o =>
+    {
+        o.Validate();
+        return true;
+    })
+    .ValidateOnStart();
+
+builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.SectionName));
+builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection(SecurityOptions.SectionName));
+
+builder.Services.AddRoadFighterServer();
 builder.Services.AddHostedService<TcpServerHostedService>();
 
 await builder.Build().RunAsync();

@@ -9,8 +9,8 @@ public class HeartbeatTests
     [Fact]
     public async Task Ping_IsAnsweredWithPongWithSameTimestamp()
     {
-        await using var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "pinger");
+        await using var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             await client.SendAsync(new PingMessage(123456789));
@@ -22,8 +22,8 @@ public class HeartbeatTests
     [Fact]
     public async Task Server_SendsPingsPeriodically()
     {
-        await using var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "listener");
+        await using var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -44,8 +44,8 @@ public class HeartbeatTests
     [Fact]
     public async Task RespondingClient_StaysConnectedLongerThanTimeout()
     {
-        await using var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "alive");
+        await using var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             // Слушаем втрое дольше таймаута, отвечая на Ping: сервер не должен закрыть соединение.
@@ -70,8 +70,8 @@ public class HeartbeatTests
     [Fact]
     public async Task SilentClient_IsDisconnectedByHeartbeatTimeout()
     {
-        await using var server = TestServer.Start();
-        var (client, _) = await TestClient.ConnectAndHelloAsync(server, "zombie");
+        await using var server = await TestServer.StartAsync();
+        var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
             client.AutoPong = false;
@@ -87,7 +87,7 @@ public class HeartbeatTests
     [Fact]
     public async Task ClientWithoutHello_IsDisconnectedAfterHandshakeTimeout()
     {
-        await using var server = TestServer.Start();
+        await using var server = await TestServer.StartAsync();
         using var client = await TestClient.ConnectAsync(server);
 
         // Даже отвечая на Ping, без Hello клиент не должен висеть вечно.

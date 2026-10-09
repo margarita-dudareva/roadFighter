@@ -5,17 +5,66 @@ namespace RoadFighter.Shared.Tests;
 
 public class MessageSerializerTests
 {
+    private const string Token = "tok3n_value";
+
+    private static readonly RoomInfo Room = new(5, "Трасса", RoomStatus.Racing, 2, 4, true, 11);
+
     private static readonly IMessage[] Samples =
     [
-        new HelloMessage(ProtocolConstants.Version, "Игрок_1"),
+        new HelloMessage(ProtocolConstants.Version),
         new WelcomeMessage(42, 5000),
         new DisconnectMessage("bye"),
         new ErrorMessage(ErrorCode.ServerFull, "Сервер заполнен"),
+        new AckMessage(PacketType.Logout, "ok"),
         new PingMessage(long.MaxValue),
         new PongMessage(-1),
         new EchoMessage(""),
-        new ChatMessage("Привет, мир! 🚗"),
+        new ChatMessage(Token, "Привет, мир! 🚗"),
         new ChatBroadcastMessage(7, "Bob", "gg"),
+
+        new RegisterMessage("Игрок_1", "secret123"),
+        new LoginMessage("alice", "p@ss"),
+        new AuthSuccessMessage(Token, 1, "alice", 1_700_000_000_000),
+        new LogoutMessage(Token),
+
+        new GetProfileMessage(Token),
+        new ProfileMessage(
+            1,
+            "alice",
+            500,
+            1200,
+            3,
+            1,
+            [new InventoryItemInfo(ItemType.Car, "classic", 1, true), new InventoryItemInfo(ItemType.Coins, "coins", 500, false)],
+            [new AchievementInfo(AchievementCodes.FirstWin, 1_700_000_000_000)]),
+        new GetTopScoresMessage(Token, 10),
+        new TopScoresMessage([new ScoreEntry(1, 2, "bob", 900, 1), new ScoreEntry(2, 1, "alice", 800, 2)]),
+        new AchievementUnlockedMessage(new AchievementInfo(AchievementCodes.FirstRace, 123)),
+
+        new AddFriendMessage(Token, "bob"),
+        new RemoveFriendMessage(Token, "bob"),
+        new GetFriendsMessage(Token),
+        new FriendListMessage([new FriendInfo(2, "bob", true, 5), new FriendInfo(3, "carol", false, 0)]),
+        new FriendUpdateMessage(new FriendInfo(2, "bob", false, 0)),
+        new FriendRemovedMessage(2, "bob"),
+
+        new ListRoomsMessage(Token),
+        new RoomListMessage([Room, Room with { RoomId = 6, IsPrivate = false }]),
+        new CreateRoomMessage(Token, "Трасса", 4, true),
+        new JoinRoomMessage(Token, 5),
+        new LeaveRoomMessage(Token),
+        new RoomStateMessage(Room, [new RoomPlayerInfo(11, "alice", true), new RoomPlayerInfo(12, "bob", false)]),
+        new RoomLeftMessage(5, "вышел"),
+        new QuickMatchMessage(Token),
+        new CancelQuickMatchMessage(Token),
+        new InviteToRoomMessage(Token, "bob"),
+        new RoomInviteMessage(5, "Трасса", 11, "alice"),
+
+        new StartGameMessage(Token),
+        new GameCountdownMessage(5, 3),
+        new RaceStartedMessage(5, 180),
+        new FinishRaceMessage(Token, 1500),
+        new RaceResultsMessage(5, [new RaceResultEntry(11, "alice", 1, 1500, true, 200), new RaceResultEntry(12, "bob", 2, 0, false, 0)]),
     ];
 
     public static TheoryData<IMessage> AllMessages() => new(Samples);
@@ -28,7 +77,10 @@ public class MessageSerializerTests
         var restored = MessageSerializer.Deserialize(packet);
 
         Assert.Equal(message.Type, packet.Type);
-        Assert.Equal(message, restored);
+        Assert.IsType(message.GetType(), restored);
+
+        // Equivalent, а не Equal: в сообщениях со списками record сравнивает списки по ссылке.
+        Assert.Equivalent(message, restored, strict: true);
     }
 
     [Fact]
@@ -80,5 +132,21 @@ public class MessageSerializerTests
         var packet = new Packet(PacketType.Echo, new byte[] { 0, 2, 0xC3, 0x28 });
 
         Assert.Throws<ProtocolException>(() => MessageSerializer.Deserialize(packet));
+    }
+
+    [Fact]
+    public void List_WithCountLargerThanPayload_Throws()
+    {
+        // RoomList объявляет 1000 комнат, а данных нет.
+        var packet = new Packet(PacketType.RoomList, new byte[] { 0x03, 0xE8 });
+
+        Assert.Throws<ProtocolException>(() => MessageSerializer.Deserialize(packet));
+    }
+
+    [Fact]
+    public void LoginAndRegister_DoNotExposePasswordInToString()
+    {
+        Assert.DoesNotContain("secret123", new RegisterMessage("alice", "secret123").ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("secret123", new LoginMessage("alice", "secret123").ToString(), StringComparison.Ordinal);
     }
 }
