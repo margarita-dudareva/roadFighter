@@ -13,16 +13,17 @@ internal sealed class RaceResultsService(
 {
     public async Task<IReadOnlyList<RaceResultEntry>> RecordAsync(
         int roomId,
+        Track track,
         IReadOnlyList<RaceStanding> standings,
         CancellationToken cancellationToken)
     {
         var players = standings.Count;
         var results = standings
-            .Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, CalculateCoins(s, players)))
+            .Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, CalculateCoins(s, players), s.RaceTimeMs))
             .ToList();
 
         await scores.SaveRaceAsync(
-            results.Select(r => new RaceRecord(r.UserId, r.Score, r.Place, players, r.Finished, r.CoinsEarned)).ToList(),
+            results.Select(r => new RaceRecord(r.UserId, r.Score, r.Place, players, r.Finished, r.CoinsEarned, track, r.RaceTimeMs)).ToList(),
             cancellationToken);
         return results;
     }

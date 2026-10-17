@@ -32,6 +32,19 @@ internal sealed class ProfileHandler(
             unlocked));
     }
 
+    public async ValueTask HandleGetTrackRecordsAsync(ClientSession session, CancellationToken cancellationToken)
+    {
+        var records = await scores.GetTrackRecordsAsync(cancellationToken);
+        session.Send(new TrackRecordsMessage(records
+            .Select(r => new TrackRecordEntry(
+                r.Track,
+                r.UserId,
+                loginProtector.Decrypt(r.LoginEncrypted),
+                r.RaceTimeMs,
+                new DateTimeOffset(r.AchievedAt, TimeSpan.Zero).ToUnixTimeMilliseconds()))
+            .ToList()));
+    }
+
     public async ValueTask HandleGetTopScoresAsync(ClientSession session, GetTopScoresMessage message, CancellationToken cancellationToken)
     {
         var count = Math.Clamp(message.Count, 1, MaxTopScores);

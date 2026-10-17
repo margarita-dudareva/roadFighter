@@ -15,7 +15,7 @@ internal sealed class LobbyHandler(GameManager games)
     public void HandleCreateRoom(ClientSession session, AuthenticatedUser user, CreateRoomMessage message)
     {
         // При успехе игрок получит RoomState от самой комнаты.
-        var result = games.CreateRoom(Player(session, user), message.Name, message.MaxPlayers, message.IsPrivate);
+        var result = games.CreateRoom(Player(session, user), message.Name, message.MaxPlayers, message.IsPrivate, message.Track);
         SendIfError(session, result.Error);
     }
 
@@ -25,9 +25,9 @@ internal sealed class LobbyHandler(GameManager games)
     public void HandleLeaveRoom(ClientSession session, AuthenticatedUser user) =>
         SendIfError(session, games.LeaveRoom(Player(session, user), "вы вышли из комнаты"));
 
-    public void HandleQuickMatch(ClientSession session, AuthenticatedUser user)
+    public void HandleQuickMatch(ClientSession session, AuthenticatedUser user, QuickMatchMessage message)
     {
-        var result = games.EnqueueQuickMatch(Player(session, user));
+        var result = games.EnqueueQuickMatch(Player(session, user), message.Track);
         if (result.Error is { } error)
         {
             session.Send(error.ToMessage());

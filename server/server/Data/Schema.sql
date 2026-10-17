@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS scores (
     achieved_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Трасса (Track: 1 пригород … 6 сельская местность) и время заезда в мс, измеренное сервером.
+-- ALTER — для баз, созданных до появления рекордов по времени (0 = трасса/время неизвестны).
+ALTER TABLE scores ADD COLUMN IF NOT EXISTS track        SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE scores ADD COLUMN IF NOT EXISTS race_time_ms INTEGER  NOT NULL DEFAULT 0 CHECK (race_time_ms >= 0);
+
+CREATE INDEX IF NOT EXISTS ix_scores_track_time ON scores (track, race_time_ms) WHERE race_time_ms > 0;
 CREATE INDEX IF NOT EXISTS ix_scores_score ON scores (score DESC);
 CREATE INDEX IF NOT EXISTS ix_scores_user ON scores (user_id, score DESC);
 

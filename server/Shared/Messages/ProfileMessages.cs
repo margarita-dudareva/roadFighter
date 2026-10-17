@@ -74,6 +74,26 @@ public sealed record TopScoresMessage(IReadOnlyList<ScoreEntry> Entries) : IMess
     public static TopScoresMessage Read(ref PayloadReader reader) => new(reader.ReadList(ScoreEntry.Read));
 }
 
+/// <summary>C→S. Рекорды трасс: самый быстрый заезд на каждой трассе.</summary>
+public sealed record GetTrackRecordsMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.GetTrackRecords;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static GetTrackRecordsMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>S→C. Рекорды трасс. Трассы, на которых ещё никто не финишировал, в списке отсутствуют.</summary>
+public sealed record TrackRecordsMessage(IReadOnlyList<TrackRecordEntry> Records) : IMessage
+{
+    public PacketType Type => PacketType.TrackRecords;
+
+    public void Write(PayloadWriter writer) => writer.WriteList(Records, static (w, item) => item.Write(w));
+
+    public static TrackRecordsMessage Read(ref PayloadReader reader) => new(reader.ReadList(TrackRecordEntry.Read));
+}
+
 /// <summary>S→C. Получено новое достижение.</summary>
 public sealed record AchievementUnlockedMessage(AchievementInfo Achievement) : IMessage
 {

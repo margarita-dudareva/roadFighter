@@ -15,6 +15,7 @@ internal static class MessageFormatter
         ChatBroadcastMessage m => $"[чат] {m.SenderLogin}: {m.Text}",
         ProfileMessage m => FormatProfile(m),
         TopScoresMessage m => FormatList("Рекорды", m.Entries, e => $"{e.Rank,3}. {e.Login,-20} {e.Score,8}"),
+        TrackRecordsMessage m => FormatList("Рекорды трасс", m.Records, e => $"{Tracks.Name(e.Track),-20} {e.Login,-16} {Tracks.FormatTime(e.RaceTimeMs)}"),
         FriendListMessage m => FormatList("Друзья", m.Friends, FormatFriend),
         FriendUpdateMessage m => $"Друг: {FormatFriend(m.Friend)}",
         FriendRemovedMessage m => $"Больше не друзья: {m.Login}",
@@ -28,7 +29,7 @@ internal static class MessageFormatter
         RaceResultsMessage m => FormatList(
             $"Итоги гонки в комнате #{m.RoomId}",
             m.Results,
-            r => $"{r.Place}. {r.Login,-20} {(r.Finished ? r.Score.ToString() : "сошёл"),8}  +{r.CoinsEarned} монет"),
+            r => $"{r.Place}. {r.Login,-20} {(r.Finished ? r.Score.ToString() : "сошёл"),8}  {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "—"),8}  +{r.CoinsEarned} монет"),
         AchievementUnlockedMessage m => $"Новое достижение: {m.Achievement.Code}!",
         _ => MaskTokens(message.ToString()!),
     };
@@ -50,7 +51,7 @@ internal static class MessageFormatter
         $"{f.Login} — {(f.IsOnline ? "онлайн" : "офлайн")}{(f.RoomId != 0 ? $", в комнате #{f.RoomId}" : string.Empty)}";
 
     private static string FormatRoom(RoomInfo r) =>
-        $"#{r.RoomId} «{r.Name}» {r.PlayerCount}/{r.MaxPlayers} {r.Status}{(r.IsPrivate ? " (приватная)" : string.Empty)}";
+        $"#{r.RoomId} «{r.Name}» [{Tracks.Name(r.Track)}] {r.PlayerCount}/{r.MaxPlayers} {r.Status}{(r.IsPrivate ? " (приватная)" : string.Empty)}";
 
     private static string FormatList<T>(string title, IReadOnlyList<T> items, Func<T, string> format) =>
         items.Count == 0

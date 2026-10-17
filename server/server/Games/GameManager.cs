@@ -22,6 +22,7 @@ internal sealed class GameManager(
     private readonly Dictionary<int, GameSession> _rooms = [];
     private readonly Dictionary<long, (GameSession Room, RoomPlayer Player)> _membership = [];
     private readonly List<RoomPlayer> _quickMatchQueue = [];
+    private readonly Dictionary<long, Track> _quickMatchTracks = [];
     private readonly ILogger _logger = loggerFactory.CreateLogger<GameManager>();
     private int _lastRoomId;
 
@@ -61,7 +62,7 @@ internal sealed class GameManager(
         }
     }
 
-    public Result<GameSession> CreateRoom(RoomPlayer host, string name, int maxPlayers, bool isPrivate)
+    public Result<GameSession> CreateRoom(RoomPlayer host, string name, int maxPlayers, bool isPrivate, Track track)
     {
         name = name.Trim();
         if (name.Length == 0)
@@ -70,11 +71,12 @@ internal sealed class GameManager(
         }
 
         if (name.Length > ProtocolConstants.MaxRoomNameLength
-            || maxPlayers is < ProtocolConstants.MinPlayersPerRoom or > ProtocolConstants.MaxPlayersPerRoom)
+            || maxPlayers is < ProtocolConstants.MinPlayersPerRoom or > ProtocolConstants.MaxPlayersPerRoom
+            || !Tracks.IsValid(track))
         {
             return Result<GameSession>.Fail(
                 ErrorCode.InvalidRoomSettings,
-                $"Название до {ProtocolConstants.MaxRoomNameLength} символов, игроков от {ProtocolConstants.MinPlayersPerRoom} до {ProtocolConstants.MaxPlayersPerRoom}.");
+                $"Название до {ProtocolConstants.MaxRoomNameLength} символов, игроков от {ProtocolConstants.MinPlayersPerRoom} до {ProtocolConstants.MaxPlayersPerRoom}, трасса от 1 до 6.");
         }
 
         lock (_sync)
@@ -84,7 +86,7 @@ internal sealed class GameManager(
                 return error;
             }
 
-            var room = CreateRoomLocked(name, maxPlayers, isPrivate);
+            var room = CreateRoomLocked(name, maxPlayers, isPrivate, track);
             room.TryAdd(host);
             _membership[host.UserId] = (room, host);
             return Result<GameSession>.Ok(room);
@@ -151,8 +153,13 @@ internal sealed class GameManager(
     /// и сразу запускаем отсчёт. Иначе ставим игрока в очередь.
     /// </summary>
     /// <returns>Созданная комната или <c>null</c>, если игрок поставлен в очередь.</returns>
-    public Result<GameSession?> EnqueueQuickMatch(RoomPlayer player)
+    public Result<GameSession?> EnqueueQuickMatch(RoomPlayer player, Track track)
     {
+        if (!Tracks.IsValid(track))
+        {
+            return Result<GameSession?>.Fail(ErrorCode.InvalidRoomSettings, "Трасса от 1 до 6.");
+        }
+
         lock (_sync)
         {
             if (EnsureFreeLocked(player.UserId) is { } error)
@@ -163,13 +170,16 @@ internal sealed class GameManager(
             if (_quickMatchQueue.Count == 0)
             {
                 _quickMatchQueue.Add(player);
+                _quickMatchTracks[player.UserId] = track;
                 return Result<GameSession?>.Ok(null);
             }
 
             var opponent = _quickMatchQueue[Random.Shared.Next(_quickMatchQueue.Count)];
             _quickMatchQueue.Remove(opponent);
+            var roomTrack = _quickMatchTracks.GetValueOrDefault(opponent.UserId, track);
+            _quickMatchTracks.Remove(opponent.UserId);
 
-            var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true);
+            var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, roomTrack);
             foreach (var member in new[] { opponent, player })
             {
                 room.TryAdd(member, ignorePrivacy: true);
@@ -186,7 +196,13 @@ internal sealed class GameManager(
     {
         lock (_sync)
         {
-            return _quickMatchQueue.RemoveAll(p => p.UserId == player.UserId && p.Session == player.Session) > 0;
+            var removed = _quickMatchQueue.RemoveAll(p => p.UserId == player.UserId && p.Session == player.Session) > 0;
+            if (removed)
+            {
+                _quickMatchTracks.Remove(player.UserId);
+            }
+
+            return removed;
         }
     }
 
@@ -206,6 +222,7 @@ internal sealed class GameManager(
             _rooms.Clear();
             _membership.Clear();
             _quickMatchQueue.Clear();
+            _quickMatchTracks.Clear();
         }
 
         foreach (var room in rooms)
@@ -229,7 +246,7 @@ internal sealed class GameManager(
         return null;
     }
 
-    private GameSession CreateRoomLocked(string name, int maxPlayers, bool isPrivate)
+    private GameSession CreateRoomLocked(string name, int maxPlayers, bool isPrivate, Track track)
     {
         var id = ++_lastRoomId;
         var room = new GameSession(
@@ -237,6 +254,7 @@ internal sealed class GameManager(
             name,
             maxPlayers,
             isPrivate,
+            track,
             recorder,
             options.Value,
             time,

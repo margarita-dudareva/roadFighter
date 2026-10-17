@@ -86,12 +86,13 @@ public class LobbyAndGamesTests
         await bob.SendAsync(new FinishRaceMessage(bob.Token, 800));
 
         var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
+        Assert.All(results, r => Assert.True(r.RaceTimeMs > 0)); // время измерил сервер
         Assert.Equal(
             [
                 new RaceResultEntry(alice.UserId, "Alice", 1, 1500, true, 1500 / 10 + 50),
                 new RaceResultEntry(bob.UserId, "Bob", 2, 800, true, 800 / 10),
             ],
-            results);
+            results.Select(r => r with { RaceTimeMs = 0 }));
 
         await alice.SendAsync(new GetProfileMessage(alice.Token));
         var profile = await alice.WaitForAsync<ProfileMessage>();
@@ -104,6 +105,51 @@ public class LobbyAndGamesTests
         await bob.SendAsync(new GetTopScoresMessage(bob.Token, 10));
         var top = (await bob.WaitForAsync<TopScoresMessage>()).Entries;
         Assert.Equal([("Alice", 1500), ("Bob", 800)], top.Select(e => (e.Login, e.Score)));
+    }
+
+    [Fact]
+    public async Task TrackRecords_KeepFastestRunPerTrack()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+
+        await alice.SendAsync(new GetTrackRecordsMessage(alice.Token));
+        Assert.Empty((await alice.WaitForAsync<TrackRecordsMessage>()).Records);
+
+        // Гонка 1 на «Лесу»: Alice финиширует сразу, Bob — позже, поэтому его время больше.
+        await alice.SendAsync(new CreateRoomMessage(alice.Token, "forest", 2, false, Track.Forest));
+        var room = (await alice.WaitForAsync<RoomStateMessage>()).Room;
+        Assert.Equal(Track.Forest, room.Track);
+        await bob.SendAsync(new JoinRoomMessage(bob.Token, room.RoomId));
+        await alice.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+
+        await alice.SendAsync(new StartGameMessage(alice.Token));
+        await alice.WaitForAsync<RaceStartedMessage>();
+        await bob.WaitForAsync<RaceStartedMessage>();
+        await alice.SendAsync(new FinishRaceMessage(alice.Token, 100));
+        await alice.WaitForAsync<AckMessage>();
+        await Task.Delay(300);
+        await bob.SendAsync(new FinishRaceMessage(bob.Token, 900));
+        var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
+        var aliceTime = results.Single(r => r.Login == "Alice").RaceTimeMs;
+        var bobTime = results.Single(r => r.Login == "Bob").RaceTimeMs;
+        Assert.True(bobTime >= aliceTime + 250);
+
+        // Рекорд трассы — самое быстрое время, даже если по очкам Alice проиграла.
+        await bob.SendAsync(new GetTrackRecordsMessage(bob.Token));
+        var record = Assert.Single((await bob.WaitForAsync<TrackRecordsMessage>()).Records);
+        Assert.Equal((Track.Forest, "Alice", aliceTime), (record.Track, record.Login, record.RaceTimeMs));
+    }
+
+    [Fact]
+    public async Task CreateRoom_WithUnknownTrack_IsRejected()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+
+        await alice.SendAsync(new CreateRoomMessage(alice.Token, "x", 2, false, (Track)0));
+        Assert.Equal(ErrorCode.InvalidRoomSettings, (await alice.ExpectAsync<ErrorMessage>()).Code);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ internal sealed class GameSession : IAsyncDisposable
     private readonly Lock _sync = new();
     private readonly List<RoomPlayer> _players = [];
     private readonly HashSet<long> _invited = [];
-    private readonly List<(long UserId, int Score)> _finishOrder = [];
+    private readonly List<(long UserId, int Score, int TimeMs)> _finishOrder = [];
     private readonly IRaceResultsRecorder _recorder;
     private readonly GameOptions _options;
     private readonly TimeProvider _time;
@@ -36,6 +36,7 @@ internal sealed class GameSession : IAsyncDisposable
         string name,
         int maxPlayers,
         bool isPrivate,
+        Track track,
         IRaceResultsRecorder recorder,
         GameOptions options,
         TimeProvider time,
@@ -45,6 +46,7 @@ internal sealed class GameSession : IAsyncDisposable
         Name = name;
         MaxPlayers = maxPlayers;
         IsPrivate = isPrivate;
+        Track = track;
         _recorder = recorder;
         _options = options;
         _time = time;
@@ -59,6 +61,8 @@ internal sealed class GameSession : IAsyncDisposable
     public int MaxPlayers { get; }
 
     public bool IsPrivate { get; }
+
+    public Track Track { get; }
 
     /// <summary>Сколько тиков отработал игровой цикл (видно, что комната «живёт»).</summary>
     public long Ticks => Interlocked.Read(ref _ticks);
@@ -218,7 +222,9 @@ internal sealed class GameSession : IAsyncDisposable
                 return new OperationError(ErrorCode.InvalidRoomState, "Вы уже финишировали.");
             }
 
-            _finishOrder.Add((userId, Math.Clamp(score, 0, _options.MaxScore)));
+            // Время заезда измеряет сервер (от сигнала «старт»), клиенту его доверять нельзя.
+            var timeMs = (int)Math.Min(_time.GetElapsedTime(_statusChangedAt).TotalMilliseconds, int.MaxValue);
+            _finishOrder.Add((userId, Math.Clamp(score, 0, _options.MaxScore), Math.Max(timeMs, 1)));
             if (AllFinishedLocked())
             {
                 _completionRequested = true; // итоги подведёт игровой цикл на ближайшем тике
@@ -292,7 +298,7 @@ internal sealed class GameSession : IAsyncDisposable
         IReadOnlyList<RaceResultEntry>? results = null;
         try
         {
-            results = await _recorder.RecordAsync(Id, standings, cancellationToken);
+            results = await _recorder.RecordAsync(Id, Track, standings, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -305,7 +311,7 @@ internal sealed class GameSession : IAsyncDisposable
             _recordingResults = false;
             BroadcastLocked(new RaceResultsMessage(
                 Id,
-                results ?? standings.Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, 0)).ToList()));
+                results ?? standings.Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, 0, s.RaceTimeMs)).ToList()));
             BroadcastStateLocked();
         }
 
@@ -329,18 +335,18 @@ internal sealed class GameSession : IAsyncDisposable
         var standings = new List<RaceStanding>(_players.Count);
 
         // Доехавшие — по убыванию счёта (при равенстве — кто раньше финишировал).
-        foreach (var (userId, score) in _finishOrder.OrderByDescending(f => f.Score))
+        foreach (var (userId, score, timeMs) in _finishOrder.OrderByDescending(f => f.Score))
         {
             var player = _players.Find(p => p.UserId == userId);
             if (player is not null)
             {
-                standings.Add(new RaceStanding(userId, player.Login, standings.Count + 1, score, Finished: true));
+                standings.Add(new RaceStanding(userId, player.Login, standings.Count + 1, score, Finished: true, timeMs));
             }
         }
 
         foreach (var player in _players.Where(p => !_finishOrder.Exists(f => f.UserId == p.UserId)))
         {
-            standings.Add(new RaceStanding(player.UserId, player.Login, standings.Count + 1, 0, Finished: false));
+            standings.Add(new RaceStanding(player.UserId, player.Login, standings.Count + 1, 0, Finished: false, RaceTimeMs: 0));
         }
 
         return standings;
@@ -355,7 +361,7 @@ internal sealed class GameSession : IAsyncDisposable
     }
 
     private RoomInfo BuildInfoLocked() =>
-        new(Id, Name, _status, (byte)_players.Count, (byte)MaxPlayers, IsPrivate, _hostUserId);
+        new(Id, Name, _status, (byte)_players.Count, (byte)MaxPlayers, IsPrivate, _hostUserId, Track);
 
     private void BroadcastStateLocked() =>
         BroadcastLocked(new RoomStateMessage(

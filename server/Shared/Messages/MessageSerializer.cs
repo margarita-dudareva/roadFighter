@@ -43,6 +43,8 @@ public static class MessageSerializer
             PacketType.GetTopScores => GetTopScoresMessage.Read(ref reader),
             PacketType.TopScores => TopScoresMessage.Read(ref reader),
             PacketType.AchievementUnlocked => AchievementUnlockedMessage.Read(ref reader),
+            PacketType.GetTrackRecords => GetTrackRecordsMessage.Read(ref reader),
+            PacketType.TrackRecords => TrackRecordsMessage.Read(ref reader),
 
             PacketType.AddFriend => AddFriendMessage.Read(ref reader),
             PacketType.RemoveFriend => RemoveFriendMessage.Read(ref reader),

@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.RatingPanel"
+             Width="477">
+  <StackPanel Spacing="34" Margin="0,48,0,0">
+    <TextBlock Text="Рейтинг"
+               FontSize="48" FontWeight="Bold"
+               Foreground="Black" HorizontalAlignment="Center" />
+    <!-- Строки трасс добавляются из RatingPanel.axaml.cs -->
+    <StackPanel x:Name="TrackList" Spacing="22" />
+  </StackPanel>
+</UserControl>

@@ -24,7 +24,7 @@ public sealed record RoomListMessage(IReadOnlyList<RoomInfo> Rooms) : IMessage
 }
 
 /// <summary>C→S. Создать комнату и войти в неё хостом. В приватную комнату можно войти только по приглашению.</summary>
-public sealed record CreateRoomMessage(string Token, string Name, byte MaxPlayers, bool IsPrivate) : IAuthenticatedRequest
+public sealed record CreateRoomMessage(string Token, string Name, byte MaxPlayers, bool IsPrivate, Track Track = Track.Suburbs) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.CreateRoom;
 
@@ -34,10 +34,11 @@ public sealed record CreateRoomMessage(string Token, string Name, byte MaxPlayer
         writer.WriteString(Name);
         writer.WriteByte(MaxPlayers);
         writer.WriteBool(IsPrivate);
+        writer.WriteByte((byte)Track);
     }
 
     public static CreateRoomMessage Read(ref PayloadReader reader) =>
-        new(reader.ReadString(), reader.ReadString(), reader.ReadByte(), reader.ReadBool());
+        new(reader.ReadString(), reader.ReadString(), reader.ReadByte(), reader.ReadBool(), (Track)reader.ReadByte());
 }
 
 /// <summary>C→S. Войти в комнату по id (в том числе по приглашению).</summary>
@@ -93,14 +94,21 @@ public sealed record RoomLeftMessage(int RoomId, string Reason) : IMessage
     public static RoomLeftMessage Read(ref PayloadReader reader) => new(reader.ReadInt32(), reader.ReadString());
 }
 
-/// <summary>C→S. Быстрый поиск: сервер сведёт со случайным соперником из очереди.</summary>
-public sealed record QuickMatchMessage(string Token) : IAuthenticatedRequest
+/// <summary>
+/// C→S. Быстрый поиск: сервер сведёт со случайным соперником из очереди.
+/// Гонка пройдёт на трассе того, кто стоял в очереди первым.
+/// </summary>
+public sealed record QuickMatchMessage(string Token, Track Track = Track.Suburbs) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.QuickMatch;
 
-    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteByte((byte)Track);
+    }
 
-    public static QuickMatchMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+    public static QuickMatchMessage Read(ref PayloadReader reader) => new(reader.ReadString(), (Track)reader.ReadByte());
 }
 
 /// <summary>C→S. Отменить быстрый поиск.</summary>

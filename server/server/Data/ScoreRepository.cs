@@ -4,9 +4,11 @@ using RoadFighter.Shared.Messages;
 namespace RoadFighter.Server.Data;
 
 /// <summary>Итог гонки для одного игрока, который нужно сохранить.</summary>
-internal sealed record RaceRecord(long UserId, int Score, int Place, int Players, bool Finished, int CoinsEarned);
+internal sealed record RaceRecord(long UserId, int Score, int Place, int Players, bool Finished, int CoinsEarned, Track Track, int RaceTimeMs);
 
 internal sealed record TopScoreRecord(long UserId, byte[] LoginEncrypted, int Score, DateTime AchievedAt);
+
+internal sealed record TrackRecord(Track Track, long UserId, byte[] LoginEncrypted, int RaceTimeMs, DateTime AchievedAt);
 
 internal sealed record PlayerStats(int BestScore, int RacesPlayed, int Wins);
 
@@ -24,11 +26,13 @@ internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
             if (record.Finished)
             {
                 var insertScore = new NpgsqlBatchCommand(
-                    "INSERT INTO scores (user_id, score, place, players) VALUES ($1, $2, $3, $4)");
+                    "INSERT INTO scores (user_id, score, place, players, track, race_time_ms) VALUES ($1, $2, $3, $4, $5, $6)");
                 insertScore.Parameters.AddWithValue(record.UserId);
                 insertScore.Parameters.AddWithValue(record.Score);
                 insertScore.Parameters.AddWithValue((short)record.Place);
                 insertScore.Parameters.AddWithValue((short)record.Players);
+                insertScore.Parameters.AddWithValue((short)record.Track);
+                insertScore.Parameters.AddWithValue(record.RaceTimeMs);
                 batch.BatchCommands.Add(insertScore);
             }
 
@@ -83,6 +87,37 @@ internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
                 reader.GetFieldValue<byte[]>(1),
                 reader.GetInt32(2),
                 reader.GetDateTime(3)));
+        }
+
+        return result;
+    }
+
+    /// <summary>Самый быстрый заезд на каждой трассе (при равенстве времени — кто раньше его показал).</summary>
+    public async Task<IReadOnlyList<TrackRecord>> GetTrackRecordsAsync(CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT best.track, best.user_id, u.login_encrypted, best.race_time_ms, best.achieved_at
+            FROM (
+                SELECT DISTINCT ON (track) track, user_id, race_time_ms, achieved_at
+                FROM scores
+                WHERE race_time_ms > 0 AND track BETWEEN 1 AND 6
+                ORDER BY track, race_time_ms, achieved_at
+            ) best
+            JOIN users u ON u.id = best.user_id
+            ORDER BY best.track
+            """);
+
+        var result = new List<TrackRecord>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(new TrackRecord(
+                (Track)reader.GetInt16(0),
+                reader.GetInt64(1),
+                reader.GetFieldValue<byte[]>(2),
+                reader.GetInt32(3),
+                reader.GetDateTime(4)));
         }
 
         return result;

@@ -34,6 +34,8 @@ public enum PacketType : ushort
     GetTopScores = 0x0042,
     TopScores = 0x0043,
     AchievementUnlocked = 0x0044,
+    GetTrackRecords = 0x0045,
+    TrackRecords = 0x0046,
 
     // 0x005x — друзья
     AddFriend = 0x0050,

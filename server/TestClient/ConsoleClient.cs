@@ -39,10 +39,11 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
 
         Лобби и игра:
           rooms                               список открытых комнат
-          create <название> [2-4] [private]   создать комнату
+          create <название> [2-4] [private] [track:1-6]   создать комнату (трассы: 1 пригород, 2 лес, 3 мост, 4 пляж, 5 горы, 6 село)
           join <id>                           войти в комнату (в т.ч. по приглашению)
           leave                               выйти из комнаты
-          quick | unquick                     быстрый поиск соперника / отмена
+          quick [1-6] | unquick               быстрый поиск соперника (трасса) / отмена
+          records                             рекорды трасс — самые быстрые заезды
           start                               запустить гонку (только хост)
           finish <очки>                       финишировать с результатом
 
@@ -64,7 +65,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
     private static readonly string[] Commands =
     [
         "connect", "ping", "echo", "bye", "drop",
-        "register", "login", "logout", "token", "profile", "top",
+        "register", "login", "logout", "token", "profile", "top", "records",
         "friends", "addfriend", "unfriend", "invite", "chat",
         "rooms", "create", "join", "leave", "quick", "unquick", "start", "finish",
         "hello", "raw", "bytes", "burst", "slow", "hex", "autopong", "heartbeat", "help", "quit",
@@ -158,6 +159,10 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 await SendAsync(new GetProfileMessage(Token));
                 break;
 
+            case "records":
+                await SendAsync(new GetTrackRecordsMessage(Token));
+                break;
+
             case "top":
                 await SendAsync(new GetTopScoresMessage(Token, rest.Length > 0 ? int.Parse(rest, CultureInfo.InvariantCulture) : 10));
                 break;
@@ -195,7 +200,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 break;
 
             case "quick":
-                await SendAsync(new QuickMatchMessage(Token));
+                await SendAsync(new QuickMatchMessage(Token, rest.Length > 0 ? (Track)byte.Parse(rest, CultureInfo.InvariantCulture) : Track.Suburbs));
                 break;
 
             case "unquick":
@@ -504,8 +509,16 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
         var name = args;
         var isPrivate = false;
         byte maxPlayers = 2;
+        var track = Track.Suburbs;
 
         var (head, last) = SplitLast(name);
+        if (last.StartsWith("track:", StringComparison.OrdinalIgnoreCase)
+            && byte.TryParse(last["track:".Length..], CultureInfo.InvariantCulture, out var trackNumber))
+        {
+            (name, track) = (head, (Track)trackNumber);
+            (head, last) = SplitLast(name);
+        }
+
         if (last.Equals("private", StringComparison.OrdinalIgnoreCase))
         {
             (name, isPrivate) = (head, true);
@@ -521,7 +534,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
             (name, maxPlayers) = (string.Empty, players);
         }
 
-        return new CreateRoomMessage(Token, name, maxPlayers, isPrivate);
+        return new CreateRoomMessage(Token, name, maxPlayers, isPrivate, track);
     }
 
     private PacketConnection RequireConnection() =>

@@ -106,6 +106,9 @@ internal sealed class MessageRouter(
             case GetProfileMessage:
                 await profile.HandleGetProfileAsync(session, user, cancellationToken);
                 break;
+            case GetTrackRecordsMessage:
+                await profile.HandleGetTrackRecordsAsync(session, cancellationToken);
+                break;
             case GetTopScoresMessage top:
                 await profile.HandleGetTopScoresAsync(session, top, cancellationToken);
                 break;
@@ -135,8 +138,8 @@ internal sealed class MessageRouter(
             case LeaveRoomMessage:
                 lobby.HandleLeaveRoom(session, user);
                 break;
-            case QuickMatchMessage:
-                lobby.HandleQuickMatch(session, user);
+            case QuickMatchMessage quick:
+                lobby.HandleQuickMatch(session, user, quick);
                 break;
             case CancelQuickMatchMessage:
                 lobby.HandleCancelQuickMatch(session, user);

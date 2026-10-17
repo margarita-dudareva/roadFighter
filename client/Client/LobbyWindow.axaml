@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:RoadFighter.Client"
+        x:Class="RoadFighter.Client.LobbyWindow"
+        Title="RoadFighter — Лобби"
+        Width="1920" Height="1080"
+        WindowState="FullScreen"
+        WindowStartupLocation="CenterScreen"
+        Background="#DDEBD5">
+  <!-- Макет рисуется на холсте 1920×1080 и масштабируется под реальный экран -->
+  <Viewbox Stretch="Uniform">
+    <Grid x:Name="Root" Width="1920" Height="1080">
+      <!-- Правая колонка: разделитель и рейтинг (рекорды трасс по времени заезда) -->
+      <Border Width="1" Height="674" Background="Black"
+              HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1442,48,0,0" />
+      <local:RatingPanel x:Name="Rating"
+                         HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1443,0,0,0" />
+    </Grid>
+  </Viewbox>
+</Window>

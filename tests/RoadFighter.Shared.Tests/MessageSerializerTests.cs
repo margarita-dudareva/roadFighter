@@ -7,7 +7,7 @@ public class MessageSerializerTests
 {
     private const string Token = "tok3n_value";
 
-    private static readonly RoomInfo Room = new(5, "Трасса", RoomStatus.Racing, 2, 4, true, 11);
+    private static readonly RoomInfo Room = new(5, "Трасса", RoomStatus.Racing, 2, 4, true, 11, Track.Beach);
 
     private static readonly IMessage[] Samples =
     [
@@ -39,6 +39,8 @@ public class MessageSerializerTests
             [new AchievementInfo(AchievementCodes.FirstWin, 1_700_000_000_000)]),
         new GetTopScoresMessage(Token, 10),
         new TopScoresMessage([new ScoreEntry(1, 2, "bob", 900, 1), new ScoreEntry(2, 1, "alice", 800, 2)]),
+        new GetTrackRecordsMessage(Token),
+        new TrackRecordsMessage([new TrackRecordEntry(Track.Forest, 2, "bob", 61_010, 5), new TrackRecordEntry(Track.Beach, 1, "alice", 59_990, 6)]),
         new AchievementUnlockedMessage(new AchievementInfo(AchievementCodes.FirstRace, 123)),
 
         new AddFriendMessage(Token, "bob"),
@@ -50,7 +52,8 @@ public class MessageSerializerTests
 
         new ListRoomsMessage(Token),
         new RoomListMessage([Room, Room with { RoomId = 6, IsPrivate = false }]),
-        new CreateRoomMessage(Token, "Трасса", 4, true),
+        new CreateRoomMessage(Token, "Трасса", 4, true, Track.Mountain),
+        new QuickMatchMessage(Token, Track.Bridge),
         new JoinRoomMessage(Token, 5),
         new LeaveRoomMessage(Token),
         new RoomStateMessage(Room, [new RoomPlayerInfo(11, "alice", true), new RoomPlayerInfo(12, "bob", false)]),
@@ -64,7 +67,7 @@ public class MessageSerializerTests
         new GameCountdownMessage(5, 3),
         new RaceStartedMessage(5, 180),
         new FinishRaceMessage(Token, 1500),
-        new RaceResultsMessage(5, [new RaceResultEntry(11, "alice", 1, 1500, true, 200), new RaceResultEntry(12, "bob", 2, 0, false, 0)]),
+        new RaceResultsMessage(5, [new RaceResultEntry(11, "alice", 1, 1500, true, 200, 61_010), new RaceResultEntry(12, "bob", 2, 0, false, 0)]),
     ];
 
     public static TheoryData<IMessage> AllMessages() => new(Samples);
@@ -149,4 +152,12 @@ public class MessageSerializerTests
         Assert.DoesNotContain("secret123", new RegisterMessage("alice", "secret123").ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("secret123", new LoginMessage("alice", "secret123").ToString(), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(61_010, "1:01:01")]
+    [InlineData(0, "0:00:00")]
+    [InlineData(59_990, "0:59:99")]
+    [InlineData(125_500, "2:05:50")]
+    public void Tracks_FormatTime_ShowsMinutesSecondsHundredths(int milliseconds, string expected) =>
+        Assert.Equal(expected, Tracks.FormatTime(milliseconds));
 }
