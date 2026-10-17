@@ -1,5 +1,8 @@
 # Протокол RoadFighter v3 — изменения относительно v2
 
+> Это краткий список изменений. Полная и актуальная спецификация (в том числе `GetOnlinePlayers`/`OnlinePlayers` и `FindPlayer`/`PlayerFound`,
+> которых здесь нет) — [protocol-v3.md](protocol-v3.md).
+
 `ProtocolConstants.Version = 3`. Клиент v2 получит `Error(UnsupportedVersion)`.
 
 ## Трассы

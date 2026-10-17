@@ -39,9 +39,10 @@
 
 | Файл | Зачем |
 |---|---|
-| `docs/protocol.md` | Протокол **v1**: формат кадра, типы данных (`int32`, `string`…), heartbeat, первые сообщения (`Hello`, `Welcome`, `Ping`, `Echo`…). |
+| `docs/protocol.md` | (устарел) Протокол **v1**: формат кадра, типы данных (`int32`, `string`…), heartbeat, первые сообщения (`Hello`, `Welcome`, `Ping`, `Echo`…). |
+| `docs/protocol-v3.md` | **Актуальная полная спецификация** протокола (версия 3): кадр, типы, все сообщения с полями и ответами, ошибки, правила игры, примеры. Читать в первую очередь. |
 | `docs/protocol3.md` | Что **изменилось в v3**: трассы, время заезда, рекорды трасс. |
-| `docs/protocol2.md` | Что **изменилось в v2**: авторизация по токену, списки, друзья, лобби, игры, новые коды ошибок. Читать после v1. |
+| `docs/protocol2.md` | (устарел) Что **изменилось в v2**: авторизация по токену, списки, друзья, лобби, игры, новые коды ошибок. Читать после v1. |
 
 ## assets/ — графика
 
@@ -237,7 +238,7 @@ TCP — поток байт без границ сообщений: пакет �
 
 ## С чего начать читать код
 
-1. [docs/protocol.md](docs/protocol.md) → [docs/protocol2.md](docs/protocol2.md) — что вообще летает по сети.
+1. [docs/protocol-v3.md](docs/protocol-v3.md) — что вообще летает по сети (старые v1 и v2 — только история).
 2. `server/Shared/Protocol/PacketType.cs` — список всех сообщений.
 3. `server/server/Sessions/ClientSession.cs` → `Handlers/MessageRouter.cs` — путь одного пакета.
 4. `server/server/Handlers/LobbyHandler.cs` → `Games/GameSession.cs` — игровая часть.
