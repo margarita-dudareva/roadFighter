@@ -5,6 +5,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>RoadFighter.Client</RootNamespace>
     <AssemblyName>RoadFighter.Client</AssemblyName>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
@@ -16,6 +17,9 @@
     <!-- Картинки машин игрока из общей папки assets: lobby — для лобби и магазина, game — для самой гонки -->
     <AvaloniaResource Include="..\..\assets\categories\player\lobby\*.png" Link="Assets\Cars\lobby\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\player\game\*.png" Link="Assets\Cars\game\%(Filename)%(Extension)" />
+    <!-- Куски трассы и декор (тема suburbs) -->
+    <AvaloniaResource Include="..\..\assets\categories\road\suburbs\track\*.png" Link="Assets\Road\suburbs\track\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\suburbs\objects\*.png" Link="Assets\Road\suburbs\objects\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

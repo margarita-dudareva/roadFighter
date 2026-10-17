@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:RoadFighter.Client"
+        xmlns:game="using:RoadFighter.Client.Game"
         x:Class="RoadFighter.Client.LobbyWindow"
         Title="RoadFighter — Лобби"
         Width="1920" Height="1080"
@@ -8,6 +9,7 @@
         WindowStartupLocation="CenterScreen"
         Background="#DDEBD5">
   <!-- Макет рисуется на холсте 1920×1080 и масштабируется под реальный экран -->
+  <Grid>
   <Viewbox Stretch="Uniform">
     <Grid x:Name="Root" Width="1920" Height="1080">
       <!-- Главный экран лобби (виден после входа) -->
@@ -64,6 +66,12 @@
       <local:LobbyFriendsPanel x:Name="LobbyFriends"
                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1190,98,0,0" />
 
+      <!-- Кнопка «Играть»: открывает окно с трассой -->
+      <Button x:Name="PlayButton" Content="Играть" Width="420" Height="110"
+              FontSize="56" FontWeight="Bold" Foreground="White" Background="#3E8E41"
+              HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Cursor="Hand"
+              HorizontalAlignment="Left" VerticalAlignment="Top" Margin="747,800,0,0" />
+
       <!-- Правая колонка: разделитель и рейтинг (рекорды трасс по времени заезда) -->
       <Border Width="1" Height="662" Background="Black"
               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1442,0,0,0" />
@@ -88,4 +96,7 @@
       <local:LoginView x:Name="Login" Background="#DDEBD5" />
     </Grid>
   </Viewbox>
+  <!-- Игровое поле — вне Viewbox, чтобы масштаб был целым и без сглаживания -->
+  <game:GameView x:Name="Game" IsVisible="False" />
+  </Grid>
 </Window>

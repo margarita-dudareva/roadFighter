@@ -41,6 +41,7 @@ public sealed partial class LobbyWindow : Window
             ShowLogin($"Соединение потеряно: {reason}.");
         };
 
+        PlayButton.Click += (_, _) => ShowGame(true);
         FriendsTitle.PointerPressed += (_, _) => ShowFriends(true);
         AddTeammateButton.PointerPressed += (_, _) => FriendsPopup.IsVisible = true;
         FriendsPopup.CloseRequested += () => FriendsPopup.IsVisible = false;
@@ -119,6 +120,14 @@ public sealed partial class LobbyWindow : Window
         }
     }
 
+    /// <summary>Игровое поле поверх лобби (пока — две одинаковые трассы для теста).</summary>
+    private void ShowGame(bool visible)
+    {
+        Game.IsVisible = visible;
+        if (visible)
+            Game.Restart();
+    }
+
     private void ShowLobby()
     {
         FriendsPopup.IsVisible = false;
@@ -162,7 +171,9 @@ public sealed partial class LobbyWindow : Window
         if (e.Key != Key.Escape || InvitePopup.IsVisible)
             return; // на приглашение нужно ответить «да» или «нет»
 
-        if (WarningPopup.IsVisible)
+        if (Game.IsVisible)
+            ShowGame(false);
+        else if (WarningPopup.IsVisible)
             WarningPopup.IsVisible = false;
         else if (FriendsPopup.IsVisible)
             FriendsPopup.IsVisible = false;
