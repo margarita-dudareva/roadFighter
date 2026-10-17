@@ -10,6 +10,14 @@
   <!-- Макет рисуется на холсте 1920×1080 и масштабируется под реальный экран -->
   <Viewbox Stretch="Uniform">
     <Grid x:Name="Root" Width="1920" Height="1080">
+      <!-- Заголовки колонок (по макету: центры x=805 и x=1272, по вертикали y≈108) -->
+      <TextBlock Text="Достижения" Width="400" TextAlignment="Center"
+                 FontSize="48" FontWeight="Bold" Foreground="Black"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="605,79,0,0" />
+      <TextBlock Text="Друзья" Width="300" TextAlignment="Center"
+                 FontSize="48" FontWeight="Bold" Foreground="Black"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1122,79,0,0" />
+
       <!-- Правая колонка: разделитель и рейтинг (рекорды трасс по времени заезда) -->
       <Border Width="1" Height="674" Background="Black"
               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1442,48,0,0" />
