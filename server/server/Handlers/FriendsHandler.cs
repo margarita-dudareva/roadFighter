@@ -33,6 +33,15 @@ internal sealed class FriendsHandler(FriendService friends)
     public async ValueTask HandleListAsync(ClientSession session, AuthenticatedUser user, CancellationToken cancellationToken) =>
         session.Send(new FriendListMessage(await friends.ListAsync(user.UserId, cancellationToken)));
 
+    public async ValueTask HandleOnlinePlayersAsync(ClientSession session, AuthenticatedUser user, CancellationToken cancellationToken) =>
+        session.Send(new OnlinePlayersMessage(await friends.ListOnlinePlayersAsync(user.UserId, cancellationToken)));
+
+    public async ValueTask HandleFindPlayerAsync(ClientSession session, AuthenticatedUser user, FindPlayerMessage message, CancellationToken cancellationToken)
+    {
+        var result = await friends.FindPlayerAsync(user, message.Query, cancellationToken);
+        session.Send(result.Error is { } error ? error.ToMessage() : result.Value!);
+    }
+
     public async ValueTask HandleInviteAsync(ClientSession session, AuthenticatedUser user, InviteToRoomMessage message, CancellationToken cancellationToken)
     {
         var error = await friends.InviteToRoomAsync(user, message.FriendLogin, cancellationToken);

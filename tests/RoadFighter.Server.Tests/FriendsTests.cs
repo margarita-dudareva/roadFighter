@@ -81,6 +81,57 @@ public class FriendsTests
     }
 
     [Fact]
+    public async Task OnlinePlayers_ListEveryoneOnlineExceptSelf_MarkingFriends()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        using var carol = await TestClient.ConnectAndRegisterAsync(server, "Carol");
+        await MakeFriendsAsync(alice, bob);
+
+        await alice.SendAsync(new GetOnlinePlayersMessage(alice.Token));
+        var players = (await alice.WaitForAsync<OnlinePlayersMessage>()).Players;
+        Assert.Equal([("Bob", true), ("Carol", false)], players.Select(p => (p.Login, p.IsFriend)));
+
+        carol.Dispose(); // ушедший игрок пропадает из списка
+        await server.WaitForClientsAsync(2);
+        await alice.SendAsync(new GetOnlinePlayersMessage(alice.Token));
+        Assert.Equal(["Bob"], (await alice.WaitForAsync<OnlinePlayersMessage>()).Players.Select(p => p.Login));
+    }
+
+    [Fact]
+    public async Task FindPlayer_ByLoginOrId_ReturnsPlayerWithStatus()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+
+        await alice.SendAsync(new FindPlayerMessage(alice.Token, "  bOb "));
+        Assert.Equal(new PlayerFoundMessage(bob.UserId, "Bob", false, true), await alice.WaitForAsync<PlayerFoundMessage>());
+
+        await alice.SendAsync(new FindPlayerMessage(alice.Token, bob.UserId.ToString()));
+        Assert.Equal(bob.UserId, (await alice.WaitForAsync<PlayerFoundMessage>()).UserId);
+
+        await MakeFriendsAsync(alice, bob);
+        await alice.SendAsync(new FindPlayerMessage(alice.Token, "Bob"));
+        Assert.True((await alice.WaitForAsync<PlayerFoundMessage>()).IsFriend);
+    }
+
+    [Theory]
+    [InlineData("Nobody", ErrorCode.UserNotFound)]
+    [InlineData("999999", ErrorCode.UserNotFound)]
+    [InlineData("   ", ErrorCode.UserNotFound)]
+    [InlineData("Alice", ErrorCode.CannotAddSelf)]
+    public async Task FindPlayer_InvalidQuery_IsRejected(string query, ErrorCode expected)
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+
+        await alice.SendAsync(new FindPlayerMessage(alice.Token, query));
+        Assert.Equal(expected, (await alice.ExpectAsync<ErrorMessage>()).Code);
+    }
+
+    [Fact]
     public async Task Invite_ReachesFriend_AndOpensPrivateRoom()
     {
         await using var server = await TestServer.StartAsync();

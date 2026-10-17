@@ -43,6 +43,10 @@ public class MessageSerializerTests
         new TrackRecordsMessage([new TrackRecordEntry(Track.Forest, 2, "bob", 61_010, 5), new TrackRecordEntry(Track.Beach, 1, "alice", 59_990, 6)]),
         new AchievementUnlockedMessage(new AchievementInfo(AchievementCodes.FirstRace, 123)),
 
+        new FindPlayerMessage(Token, "bob"),
+        new PlayerFoundMessage(2, "bob", false, true),
+        new GetOnlinePlayersMessage(Token),
+        new OnlinePlayersMessage([new OnlinePlayerInfo(2, "bob", true), new OnlinePlayerInfo(3, "carol", false)]),
         new AddFriendMessage(Token, "bob"),
         new RemoveFriendMessage(Token, "bob"),
         new GetFriendsMessage(Token),

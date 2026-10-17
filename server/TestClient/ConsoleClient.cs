@@ -43,6 +43,8 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
           join <id>                           войти в комнату (в т.ч. по приглашению)
           leave                               выйти из комнаты
           quick [1-6] | unquick               быстрый поиск соперника (трасса) / отмена
+          find <ник или id>                   найти игрока
+          online                              игроки онлайн
           records                             рекорды трасс — самые быстрые заезды
           start                               запустить гонку (только хост)
           finish <очки>                       финишировать с результатом
@@ -65,7 +67,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
     private static readonly string[] Commands =
     [
         "connect", "ping", "echo", "bye", "drop",
-        "register", "login", "logout", "token", "profile", "top", "records",
+        "register", "login", "logout", "token", "profile", "top", "records", "online", "find",
         "friends", "addfriend", "unfriend", "invite", "chat",
         "rooms", "create", "join", "leave", "quick", "unquick", "start", "finish",
         "hello", "raw", "bytes", "burst", "slow", "hex", "autopong", "heartbeat", "help", "quit",
@@ -157,6 +159,14 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
 
             case "profile":
                 await SendAsync(new GetProfileMessage(Token));
+                break;
+
+            case "find":
+                await SendAsync(new FindPlayerMessage(Token, rest));
+                break;
+
+            case "online":
+                await SendAsync(new GetOnlinePlayersMessage(Token));
                 break;
 
             case "records":

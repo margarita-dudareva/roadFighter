@@ -40,5 +40,14 @@ internal sealed class PresenceService
         }
     }
 
+    /// <summary>Снимок: все пользователи, которые сейчас онлайн.</summary>
+    public IReadOnlyList<AuthenticatedUser> OnlineUsers()
+    {
+        lock (_sync)
+        {
+            return _online.Values.Select(s => s.User).OfType<AuthenticatedUser>().ToList();
+        }
+    }
+
     public bool IsOnline(long userId) => Find(userId) is not null;
 }

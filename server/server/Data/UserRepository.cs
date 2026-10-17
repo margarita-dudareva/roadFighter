@@ -93,6 +93,30 @@ internal sealed class UserRepository(NpgsqlDataSource dataSource)
             reader.GetInt32(4));
     }
 
+    public async Task<UserRecord?> FindByIdAsync(long id, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT id, login_encrypted, password_hash, password_salt, password_iterations
+            FROM users
+            WHERE id = @id
+            """);
+        command.Parameters.AddWithValue("id", id);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new UserRecord(
+            reader.GetInt64(0),
+            reader.GetFieldValue<byte[]>(1),
+            reader.GetFieldValue<byte[]>(2),
+            reader.GetFieldValue<byte[]>(3),
+            reader.GetInt32(4));
+    }
+
     public async Task TouchLastLoginAsync(long userId, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand("UPDATE users SET last_login_at = now() WHERE id = @id");

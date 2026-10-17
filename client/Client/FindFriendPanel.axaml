@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.FindFriendPanel">
+  <UserControl.Resources>
+    <!-- Поле ввода сливается с серой подложкой: никаких рамок и смены фона при фокусе -->
+    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlForeground" Color="Black" />
+    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="Black" />
+    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="Black" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#7A7A7A" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#7A7A7A" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#7A7A7A" />
+  </UserControl.Resources>
+
+  <StackPanel Spacing="38">
+    <!-- Строка поиска: ник или id + лупа -->
+    <Border Width="507" Height="58" Background="#D9D9D9" HorizontalAlignment="Left">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBox x:Name="Query" Grid.Column="0"
+                 Watermark="Ник или id игрока" MaxLength="64"
+                 FontSize="26" Padding="18,0,8,0" BorderThickness="0" CornerRadius="0"
+                 VerticalContentAlignment="Center" VerticalAlignment="Stretch" />
+        <Border x:Name="SearchButton" Grid.Column="1" Width="58" Height="58"
+                Background="Transparent" Cursor="Hand" Padding="13">
+          <Image Source="/Assets/search.png" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Результат поиска: ник и «добавить в друзья» (или сообщение, что игрок не найден) -->
+    <Grid x:Name="Result" ColumnDefinitions="330,158" HorizontalAlignment="Left" IsVisible="False" Margin="20,0,0,0">
+      <TextBlock x:Name="ResultName" FontSize="32" FontWeight="SemiBold" Foreground="Black"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
+      <Button x:Name="AddButton" Grid.Column="1" Content="добавить в друзья"
+              Width="158" Height="43" Padding="0" FontSize="15" FontWeight="Bold"
+              Foreground="Black" Background="#D9D9D9" CornerRadius="0" Cursor="Hand"
+              HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+    </Grid>
+    <TextBlock x:Name="Message" FontSize="24" Foreground="#555555" Margin="20,0,0,0"
+               TextWrapping="Wrap" Width="480" HorizontalAlignment="Left" IsVisible="False" />
+  </StackPanel>
+</UserControl>

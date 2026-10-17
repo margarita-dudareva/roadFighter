@@ -1,0 +1,8 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.OnlinePlayersPanel">
+  <!-- Если игроков больше, чем влезает по высоте, список прокручивается колесом/трекпадом -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="Rows" Spacing="53" Margin="147,21,0,24" />
+  </ScrollViewer>
+</UserControl>

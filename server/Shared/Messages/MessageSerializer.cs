@@ -45,6 +45,10 @@ public static class MessageSerializer
             PacketType.AchievementUnlocked => AchievementUnlockedMessage.Read(ref reader),
             PacketType.GetTrackRecords => GetTrackRecordsMessage.Read(ref reader),
             PacketType.TrackRecords => TrackRecordsMessage.Read(ref reader),
+            PacketType.GetOnlinePlayers => GetOnlinePlayersMessage.Read(ref reader),
+            PacketType.OnlinePlayers => OnlinePlayersMessage.Read(ref reader),
+            PacketType.FindPlayer => FindPlayerMessage.Read(ref reader),
+            PacketType.PlayerFound => PlayerFoundMessage.Read(ref reader),
 
             PacketType.AddFriend => AddFriendMessage.Read(ref reader),
             PacketType.RemoveFriend => RemoveFriendMessage.Read(ref reader),

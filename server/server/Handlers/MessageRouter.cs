@@ -122,6 +122,12 @@ internal sealed class MessageRouter(
             case GetFriendsMessage:
                 await friends.HandleListAsync(session, user, cancellationToken);
                 break;
+            case FindPlayerMessage find:
+                await friends.HandleFindPlayerAsync(session, user, find, cancellationToken);
+                break;
+            case GetOnlinePlayersMessage:
+                await friends.HandleOnlinePlayersAsync(session, user, cancellationToken);
+                break;
             case InviteToRoomMessage invite:
                 await friends.HandleInviteAsync(session, user, invite, cancellationToken);
                 break;

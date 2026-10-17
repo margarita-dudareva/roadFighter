@@ -72,6 +72,52 @@ internal sealed class FriendService(
         return records.Select(r => Describe(r.UserId, loginProtector.Decrypt(r.LoginEncrypted))).ToList();
     }
 
+    /// <summary>Поиск по нику, а если такого ника нет и запрос — число, то по id.</summary>
+    public async Task<Result<PlayerFoundMessage>> FindPlayerAsync(AuthenticatedUser user, string query, CancellationToken cancellationToken)
+    {
+        query = query.Trim();
+        var target = query.Length == 0
+            ? Result<UserIdentity>.Fail(ErrorCode.UserNotFound, "Введите ник или id игрока.")
+            : await FindUserAsync(query, cancellationToken);
+
+        if (target.Error is not null && long.TryParse(query, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id))
+        {
+            var record = await users.FindByIdAsync(id, cancellationToken);
+            if (record is not null)
+            {
+                target = Result<UserIdentity>.Ok(new UserIdentity(record.Id, loginProtector.Decrypt(record.LoginEncrypted)));
+            }
+        }
+
+        if (target.Error is { } error)
+        {
+            return error;
+        }
+
+        var (targetId, targetLogin) = target.Value!;
+        if (targetId == user.UserId)
+        {
+            return Result<PlayerFoundMessage>.Fail(ErrorCode.CannotAddSelf, "Это вы :)");
+        }
+
+        return Result<PlayerFoundMessage>.Ok(new PlayerFoundMessage(
+            targetId,
+            targetLogin,
+            await friends.AreFriendsAsync(user.UserId, targetId, cancellationToken),
+            presence.IsOnline(targetId)));
+    }
+
+    /// <summary>Все, кто сейчас онлайн, кроме самого пользователя; с отметкой, кто уже друг.</summary>
+    public async Task<IReadOnlyList<OnlinePlayerInfo>> ListOnlinePlayersAsync(long userId, CancellationToken cancellationToken)
+    {
+        var friendIds = (await friends.ListAsync(userId, cancellationToken)).Select(f => f.UserId).ToHashSet();
+        return presence.OnlineUsers()
+            .Where(u => u.UserId != userId)
+            .OrderBy(u => u.Login, StringComparer.CurrentCultureIgnoreCase)
+            .Select(u => new OnlinePlayerInfo(u.UserId, u.Login, friendIds.Contains(u.UserId)))
+            .ToList();
+    }
+
     /// <summary>Рассылает онлайн-друзьям пользователя его текущий статус (вошёл / вышел).</summary>
     public async Task NotifyStatusChangedAsync(long userId, string login, CancellationToken cancellationToken)
     {

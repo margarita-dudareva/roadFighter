@@ -191,6 +191,20 @@ public sealed record TrackRecordEntry(Track Track, long UserId, string Login, in
         new((Track)reader.ReadByte(), reader.ReadInt64(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt64());
 }
 
+/// <summary>Игрок, который сейчас онлайн. <paramref name="IsFriend"/> — он уже в друзьях у запросившего.</summary>
+public sealed record OnlinePlayerInfo(long UserId, string Login, bool IsFriend)
+{
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt64(UserId);
+        writer.WriteString(Login);
+        writer.WriteBool(IsFriend);
+    }
+
+    public static OnlinePlayerInfo Read(ref PayloadReader reader) =>
+        new(reader.ReadInt64(), reader.ReadString(), reader.ReadBool());
+}
+
 /// <param name="Finished">false — игрок не доехал до конца за отведённое время (DNF).</param>
 public sealed record RaceResultEntry(long UserId, string Login, int Place, int Score, bool Finished, int CoinsEarned, int RaceTimeMs = 0)
 {

@@ -31,6 +31,57 @@ public sealed record RemoveFriendMessage(string Token, string Login) : IAuthenti
     public static RemoveFriendMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadString());
 }
 
+/// <summary>C→S. Список игроков, которые сейчас онлайн (кроме самого запросившего).</summary>
+public sealed record GetOnlinePlayersMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.GetOnlinePlayers;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static GetOnlinePlayersMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>S→C. Игроки онлайн, по нику без учёта регистра.</summary>
+public sealed record OnlinePlayersMessage(IReadOnlyList<OnlinePlayerInfo> Players) : IMessage
+{
+    public PacketType Type => PacketType.OnlinePlayers;
+
+    public void Write(PayloadWriter writer) => writer.WriteList(Players, static (w, item) => item.Write(w));
+
+    public static OnlinePlayersMessage Read(ref PayloadReader reader) => new(reader.ReadList(OnlinePlayerInfo.Read));
+}
+
+/// <summary>C→S. Поиск игрока по нику (без учёта регистра) или по числовому id. Не найден — <c>Error(UserNotFound)</c>.</summary>
+public sealed record FindPlayerMessage(string Token, string Query) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.FindPlayer;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteString(Query);
+    }
+
+    public static FindPlayerMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadString());
+}
+
+/// <summary>S→C. Найденный игрок. Добавить его можно через <see cref="AddFriendMessage"/> по нику.</summary>
+public sealed record PlayerFoundMessage(long UserId, string Login, bool IsFriend, bool IsOnline) : IMessage
+{
+    public PacketType Type => PacketType.PlayerFound;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt64(UserId);
+        writer.WriteString(Login);
+        writer.WriteBool(IsFriend);
+        writer.WriteBool(IsOnline);
+    }
+
+    public static PlayerFoundMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadInt64(), reader.ReadString(), reader.ReadBool(), reader.ReadBool());
+}
+
 /// <summary>C→S. Список друзей с онлайн-статусом.</summary>
 public sealed record GetFriendsMessage(string Token) : IAuthenticatedRequest
 {
