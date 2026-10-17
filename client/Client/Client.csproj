@@ -13,6 +13,9 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- Картинки машин игрока из общей папки assets: lobby — для лобби и магазина, game — для самой гонки -->
+    <AvaloniaResource Include="..\..\assets\categories\player\lobby\*.png" Link="Assets\Cars\lobby\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\player\game\*.png" Link="Assets\Cars\game\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

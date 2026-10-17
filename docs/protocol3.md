@@ -32,3 +32,31 @@
 
 В `scores` добавлены `track SMALLINT` и `race_time_ms INTEGER` (для старых баз — через `ALTER TABLE … IF NOT EXISTS`).
 Старые записи получают `0` и в рекорды трасс не попадают.
+
+## Заявки в друзья
+
+`AddFriend` (0x0050) больше не создаёт дружбу сразу, а отправляет **заявку**; друзьями игроки становятся, когда получатель согласится.
+
+| Код | Тип | Направление | Поля |
+|-----|-----|-------------|------|
+| `0x0050` | `AddFriend` | C → S | `string token`, `string login`. Ответ: `Ack(AddFriend)`; получателю, если он онлайн, уходит `FriendRequest` |
+| `0x0056` | `GetFriendRequests` | C → S | `string token` |
+| `0x0057` | `FriendRequestList` | S → C | список `FriendRequestInfo`: `int64 fromUserId`, `string fromLogin` — входящие заявки |
+| `0x0058` | `FriendRequest` | S → C | `FriendRequestInfo` — новая заявка (push) |
+| `0x0059` | `RespondFriendRequest` | C → S | `string token`, `int64 fromUserId`, `bool accept` |
+
+- Согласие: оба получают `FriendUpdate` (отправитель — если онлайн), обоим выдаётся достижение «первый друг».
+- Отказ: заявка удаляется, в ответ `Ack(RespondFriendRequest)`; отправитель ничего не получает. Новую заявку отправить можно.
+- Если получатель уже сам отправил заявку отправителю, дружба создаётся сразу (`FriendUpdate` обоим).
+- Заявки хранятся в БД (таблица `friend_requests`): офлайн-игрок увидит их после входа через `GetFriendRequests`.
+- Новые коды ошибок: `FriendRequestAlreadySent` (25), `FriendRequestNotFound` (26).
+
+## Удаление игрока из команды
+
+| Код | Тип | Направление | Поля |
+|-----|-----|-------------|------|
+| `0x006B` | `KickFromRoom` | C → S | `string token`, `int64 userId` |
+
+Только хозяин комнаты и только пока гонка не началась (`Waiting`). Удалённый получает `RoomLeft` (причина «хозяин удалил вас из команды»),
+остальные — `RoomState`, хозяин — `Ack(KickFromRoom)`. В приватную комнату удалённый вернётся только по новому приглашению.
+Ошибки: `NotInRoom`, `NotRoomHost`, `InvalidRoomState` (себя удалить нельзя; гонка уже идёт).

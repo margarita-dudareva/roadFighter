@@ -48,6 +48,10 @@ public enum PacketType : ushort
     FriendList = 0x0053,
     FriendUpdate = 0x0054,
     FriendRemoved = 0x0055,
+    GetFriendRequests = 0x0056,
+    FriendRequestList = 0x0057,
+    FriendRequest = 0x0058,
+    RespondFriendRequest = 0x0059,
 
     // 0x006x — лобби и комнаты
     ListRooms = 0x0060,
@@ -61,6 +65,7 @@ public enum PacketType : ushort
     CancelQuickMatch = 0x0068,
     InviteToRoom = 0x0069,
     RoomInvite = 0x006A,
+    KickFromRoom = 0x006B,
 
     // 0x007x — игра в комнате
     StartGame = 0x0070,

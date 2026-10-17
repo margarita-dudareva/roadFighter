@@ -17,6 +17,7 @@ public sealed partial class FriendsView : UserControl
             Notice.IsVisible = false;
         };
         OnlinePlayers.AddFriendRequested += login => AddFriendRequested?.Invoke(login);
+        FriendsList.RequestAnswered += (request, accept) => RequestAnswered?.Invoke(request, accept);
         FriendsList.AddToTeamRequested += login => AddToTeamRequested?.Invoke(login);
         FindFriend.AddFriendRequested += login => AddFriendRequested?.Invoke(login);
         FindFriend.SearchRequested += query => SearchRequested?.Invoke(query);
@@ -36,6 +37,11 @@ public sealed partial class FriendsView : UserControl
 
     /// <summary>Нажата «добавить в команду» у друга, который онлайн; аргумент — ник.</summary>
     public event Action<string>? AddToTeamRequested;
+
+    /// <summary>Ответ на заявку в друзья («да» / «нет»).</summary>
+    public event Action<FriendRequestInfo, bool>? RequestAnswered;
+
+    public void SetRequests(IEnumerable<FriendRequestInfo> requests) => FriendsList.SetRequests(requests);
 
     public void SetFriends(IEnumerable<FriendInfo> friends) => FriendsList.SetFriends(friends);
 

@@ -191,6 +191,18 @@ public sealed record TrackRecordEntry(Track Track, long UserId, string Login, in
         new((Track)reader.ReadByte(), reader.ReadInt64(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt64());
 }
 
+/// <summary>Заявка в друзья: от кого она пришла.</summary>
+public sealed record FriendRequestInfo(long FromUserId, string FromLogin)
+{
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt64(FromUserId);
+        writer.WriteString(FromLogin);
+    }
+
+    public static FriendRequestInfo Read(ref PayloadReader reader) => new(reader.ReadInt64(), reader.ReadString());
+}
+
 /// <summary>Игрок, который сейчас онлайн. <paramref name="IsFriend"/> — он уже в друзьях у запросившего.</summary>
 public sealed record OnlinePlayerInfo(long UserId, string Login, bool IsFriend)
 {

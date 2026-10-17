@@ -135,6 +135,24 @@ public sealed record InviteToRoomMessage(string Token, string FriendLogin) : IAu
     public static InviteToRoomMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadString());
 }
 
+/// <summary>
+/// C→S. Хозяин комнаты удаляет игрока из команды (только пока гонка не началась). Удалённый получает
+/// <see cref="RoomLeftMessage"/>, остальные — <see cref="RoomStateMessage"/>, хозяин — <see cref="AckMessage"/>.
+/// В приватную комнату удалённый может вернуться только по новому приглашению.
+/// </summary>
+public sealed record KickFromRoomMessage(string Token, long UserId) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.KickFromRoom;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteInt64(UserId);
+    }
+
+    public static KickFromRoomMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadInt64());
+}
+
 /// <summary>S→C. Приглашение в комнату от друга. Принять — отправить <see cref="JoinRoomMessage"/>.</summary>
 public sealed record RoomInviteMessage(int RoomId, string RoomName, long FromUserId, string FromLogin) : IMessage
 {

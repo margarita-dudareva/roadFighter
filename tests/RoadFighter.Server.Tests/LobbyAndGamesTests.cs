@@ -153,6 +153,65 @@ public class LobbyAndGamesTests
     }
 
     [Fact]
+    public async Task Kick_ByHost_RemovesPlayer_AndTheyCannotRejoinPrivateRoomWithoutInvite()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        await FriendsTests.MakeFriendsAsync(alice, bob);
+
+        await alice.SendAsync(new CreateRoomMessage(alice.Token, "team", 4, IsPrivate: true));
+        var room = (await alice.WaitForAsync<RoomStateMessage>()).Room;
+        await alice.SendAsync(new InviteToRoomMessage(alice.Token, "Bob"));
+        await alice.WaitForAsync<AckMessage>(a => a.RequestType == PacketType.InviteToRoom); // приглашение обработано
+        await bob.SendAsync(new JoinRoomMessage(bob.Token, room.RoomId));
+        await alice.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+        await bob.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+
+        await alice.SendAsync(new KickFromRoomMessage(alice.Token, bob.UserId));
+
+        // Сначала хозяину приходит обновлённое состояние комнаты, затем подтверждение (WaitFor пропускает лишнее).
+        await alice.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 1);
+        Assert.Equal(PacketType.KickFromRoom, (await alice.WaitForAsync<AckMessage>()).RequestType);
+        var left = await bob.WaitForAsync<RoomLeftMessage>();
+        Assert.Equal(room.RoomId, left.RoomId);
+        Assert.Contains("удалил", left.Reason);
+
+        await bob.SendAsync(new JoinRoomMessage(bob.Token, room.RoomId));
+        Assert.Equal(ErrorCode.RoomAccessDenied, (await bob.WaitForAsync<ErrorMessage>()).Code);
+    }
+
+    [Fact]
+    public async Task Kick_IsOnlyForHost_AndOnlyForPlayersInTheRoom()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        using var carol = await TestClient.ConnectAndRegisterAsync(server, "Carol");
+
+        var room = await PutIntoOneRoomAsync(alice, bob);
+
+        await bob.SendAsync(new KickFromRoomMessage(bob.Token, alice.UserId)); // не хозяин
+        Assert.Equal(ErrorCode.NotRoomHost, (await bob.WaitForAsync<ErrorMessage>()).Code);
+
+        await alice.SendAsync(new KickFromRoomMessage(alice.Token, alice.UserId)); // себя
+        Assert.Equal(ErrorCode.InvalidRoomState, (await alice.WaitForAsync<ErrorMessage>()).Code);
+
+        await alice.SendAsync(new KickFromRoomMessage(alice.Token, carol.UserId)); // не в комнате
+        Assert.Equal(ErrorCode.NotInRoom, (await alice.WaitForAsync<ErrorMessage>()).Code);
+
+        await carol.SendAsync(new KickFromRoomMessage(carol.Token, bob.UserId)); // сам не в комнате
+        Assert.Equal(ErrorCode.NotInRoom, (await carol.WaitForAsync<ErrorMessage>()).Code);
+
+        // Во время гонки удалять нельзя.
+        await alice.SendAsync(new StartGameMessage(alice.Token));
+        await alice.WaitForAsync<RaceStartedMessage>();
+        await alice.SendAsync(new KickFromRoomMessage(alice.Token, bob.UserId));
+        Assert.Equal(ErrorCode.InvalidRoomState, (await alice.WaitForAsync<ErrorMessage>()).Code);
+        Assert.Equal(room.RoomId, (await alice.WaitForAsync<RoomStateMessage>()).Room.RoomId);
+    }
+
+    [Fact]
     public async Task TwoRooms_RaceAtTheSameTime()
     {
         await using var server = await TestServer.StartAsync();

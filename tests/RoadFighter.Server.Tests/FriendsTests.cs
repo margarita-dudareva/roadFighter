@@ -8,26 +8,112 @@ namespace RoadFighter.Server.Tests;
 public class FriendsTests
 {
     [Fact]
-    public async Task AddFriend_ByLogin_IsMutualAndNotifiesFriend()
+    public async Task AddFriend_SendsRequest_AndFriendshipAppearsOnlyAfterAccept()
     {
         await using var server = await TestServer.StartAsync();
         using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
         using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
 
         await alice.SendAsync(new AddFriendMessage(alice.Token, "bob"));
+        Assert.Equal(PacketType.AddFriend, (await alice.WaitForAsync<AckMessage>()).RequestType);
 
-        var added = await alice.WaitForAsync<FriendUpdateMessage>();
-        Assert.Equal(new FriendInfo(bob.UserId, "Bob", IsOnline: true, RoomId: 0), added.Friend);
+        // Bob видит заявку, но дружбы ещё нет ни у кого.
+        var request = await bob.WaitForAsync<FriendRequestMessage>();
+        Assert.Equal(new FriendRequestInfo(alice.UserId, "Alice"), request.Request);
+        await bob.SendAsync(new GetFriendsMessage(bob.Token));
+        Assert.Empty((await bob.WaitForAsync<FriendListMessage>()).Friends);
 
-        var notified = await bob.WaitForAsync<FriendUpdateMessage>();
-        Assert.Equal(new FriendInfo(alice.UserId, "Alice", IsOnline: true, RoomId: 0), notified.Friend);
+        await bob.SendAsync(new RespondFriendRequestMessage(bob.Token, alice.UserId, Accept: true));
+        var accepted = await bob.WaitForAsync<FriendUpdateMessage>();
+        Assert.Equal(new FriendInfo(alice.UserId, "Alice", IsOnline: true, RoomId: 0), accepted.Friend);
+        var notified = await alice.WaitForAsync<FriendUpdateMessage>();
+        Assert.Equal(new FriendInfo(bob.UserId, "Bob", IsOnline: true, RoomId: 0), notified.Friend);
+
+        // Достижение «первый друг» — обоим (ждём сразу: WaitFor пропускает и теряет неподходящие сообщения).
+        await alice.WaitForAsync<AchievementUnlockedMessage>(a => a.Achievement.Code == AchievementCodes.FirstFriend);
+        await bob.WaitForAsync<AchievementUnlockedMessage>(a => a.Achievement.Code == AchievementCodes.FirstFriend);
 
         await bob.SendAsync(new GetFriendsMessage(bob.Token));
-        var list = await bob.WaitForAsync<FriendListMessage>();
-        Assert.Equal("Alice", Assert.Single(list.Friends).Login);
+        Assert.Equal("Alice", Assert.Single((await bob.WaitForAsync<FriendListMessage>()).Friends).Login);
 
-        // Достижение «первый друг» — обоим.
-        await alice.WaitForAsync<AchievementUnlockedMessage>(a => a.Achievement.Code == AchievementCodes.FirstFriend);
+        // Заявка «закрыта»: список входящих пуст.
+        await bob.SendAsync(new GetFriendRequestsMessage(bob.Token));
+        Assert.Empty((await bob.WaitForAsync<FriendRequestListMessage>()).Requests);
+    }
+
+    [Fact]
+    public async Task FriendRequest_Declined_DoesNotCreateFriendship_AndCanBeSentAgain()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+
+        await alice.SendAsync(new AddFriendMessage(alice.Token, "Bob"));
+        await bob.WaitForAsync<FriendRequestMessage>();
+
+        await bob.SendAsync(new RespondFriendRequestMessage(bob.Token, alice.UserId, Accept: false));
+        Assert.Equal(PacketType.RespondFriendRequest, (await bob.WaitForAsync<AckMessage>()).RequestType);
+
+        await alice.SendAsync(new GetFriendsMessage(alice.Token));
+        Assert.Empty((await alice.WaitForAsync<FriendListMessage>()).Friends);
+
+        // Заявка исчезла, поэтому ответить на неё второй раз нельзя, а новую отправить можно.
+        await bob.SendAsync(new RespondFriendRequestMessage(bob.Token, alice.UserId, Accept: true));
+        Assert.Equal(ErrorCode.FriendRequestNotFound, (await bob.WaitForAsync<ErrorMessage>()).Code);
+        await alice.SendAsync(new AddFriendMessage(alice.Token, "Bob"));
+        await alice.WaitForAsync<AckMessage>(a => a.RequestType == PacketType.AddFriend);
+    }
+
+    [Fact]
+    public async Task FriendRequest_Duplicate_IsRejected()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+
+        await alice.SendAsync(new AddFriendMessage(alice.Token, "Bob"));
+        await alice.WaitForAsync<AckMessage>();
+        await alice.SendAsync(new AddFriendMessage(alice.Token, "Bob"));
+
+        Assert.Equal(ErrorCode.FriendRequestAlreadySent, (await alice.WaitForAsync<ErrorMessage>()).Code);
+    }
+
+    [Fact]
+    public async Task FriendRequest_ToOfflinePlayer_IsWaitingWhenTheyLogIn()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        bob.Dispose();
+        await server.WaitForClientsAsync(1);
+
+        await alice.SendAsync(new AddFriendMessage(alice.Token, "Bob"));
+        await alice.WaitForAsync<AckMessage>();
+
+        var (bobAgain, _) = await TestClient.ConnectAndHelloAsync(server);
+        using (bobAgain)
+        {
+            await bobAgain.LoginAsync("Bob");
+            await bobAgain.SendAsync(new GetFriendRequestsMessage(bobAgain.Token));
+            var request = Assert.Single((await bobAgain.WaitForAsync<FriendRequestListMessage>()).Requests);
+            Assert.Equal("Alice", request.FromLogin);
+        }
+    }
+
+    [Fact]
+    public async Task FriendRequest_MutualRequests_BecomeFriendshipImmediately()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+
+        await alice.SendAsync(new AddFriendMessage(alice.Token, "Bob"));
+        await bob.WaitForAsync<FriendRequestMessage>();
+
+        // Bob тоже хочет дружить с Alice — отдельное подтверждение не нужно.
+        await bob.SendAsync(new AddFriendMessage(bob.Token, "Alice"));
+        await bob.WaitForAsync<FriendUpdateMessage>(u => u.Friend.UserId == alice.UserId);
+        await alice.WaitForAsync<FriendUpdateMessage>(u => u.Friend.UserId == bob.UserId);
     }
 
     [Theory]
@@ -132,6 +218,29 @@ public class FriendsTests
     }
 
     [Fact]
+    public async Task Invite_ToFullRoom_IsRejected()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        using var carol = await TestClient.ConnectAndRegisterAsync(server, "Carol");
+        await MakeFriendsAsync(alice, bob);
+        await MakeFriendsAsync(alice, carol);
+
+        // Команда на двоих: хозяин и Bob.
+        await alice.SendAsync(new CreateRoomMessage(alice.Token, "team", 2, IsPrivate: true));
+        var room = (await alice.WaitForAsync<RoomStateMessage>()).Room;
+        await alice.SendAsync(new InviteToRoomMessage(alice.Token, "Bob"));
+        await alice.WaitForAsync<AckMessage>(a => a.RequestType == PacketType.InviteToRoom);
+        await bob.SendAsync(new JoinRoomMessage(bob.Token, room.RoomId));
+        await alice.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+
+        await alice.SendAsync(new InviteToRoomMessage(alice.Token, "Carol"));
+
+        Assert.Equal(ErrorCode.RoomFull, (await alice.WaitForAsync<ErrorMessage>()).Code);
+    }
+
+    [Fact]
     public async Task Invite_ReachesFriend_AndOpensPrivateRoom()
     {
         await using var server = await TestServer.StartAsync();
@@ -185,6 +294,8 @@ public class FriendsTests
     internal static async Task MakeFriendsAsync(TestClient first, TestClient second)
     {
         await first.SendAsync(new AddFriendMessage(first.Token, (await LoginOf(second)).Login));
+        var request = await second.WaitForAsync<FriendRequestMessage>();
+        await second.SendAsync(new RespondFriendRequestMessage(second.Token, request.Request.FromUserId, Accept: true));
         await first.WaitForAsync<FriendUpdateMessage>(u => u.Friend.UserId == second.UserId);
         await second.WaitForAsync<FriendUpdateMessage>(u => u.Friend.UserId == first.UserId);
     }

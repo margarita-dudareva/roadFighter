@@ -28,6 +28,8 @@ public enum ErrorCode : ushort
     NotFriends = 22,
     FriendOffline = 23,
     CannotAddSelf = 24,
+    FriendRequestAlreadySent = 25,
+    FriendRequestNotFound = 26,
 
     // Лобби и комнаты
     RoomNotFound = 30,

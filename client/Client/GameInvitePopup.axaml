@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.GameInvitePopup">
+  <!-- Приглашение сыграть вместе: затемнение и окно с вопросом «да / нет» -->
+  <Grid>
+    <Border Background="#66000000" />
+
+    <Border Width="640" Height="300" Background="#DDEBD5" BorderBrush="Black" BorderThickness="2"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="40" VerticalAlignment="Center" Margin="40,0">
+        <TextBlock x:Name="Message" FontSize="34" FontWeight="SemiBold" Foreground="Black"
+                   TextAlignment="Center" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="40" HorizontalAlignment="Center">
+          <Button x:Name="YesButton" Content="да" Width="160" Height="56" FontSize="24" FontWeight="Bold"
+                  Foreground="Black" Background="#D9D9D9" CornerRadius="0" Padding="0" Cursor="Hand"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          <Button x:Name="NoButton" Content="нет" Width="160" Height="56" FontSize="24" FontWeight="Bold"
+                  Foreground="Black" Background="#D9D9D9" CornerRadius="0" Padding="0" Cursor="Hand"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

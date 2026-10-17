@@ -148,6 +148,45 @@ internal sealed class GameManager(
         return null;
     }
 
+    /// <summary>Хозяин удаляет игрока из своей комнаты. Игрок получает <c>RoomLeft</c>, остальные — обновлённое состояние комнаты.</summary>
+    public OperationError? KickPlayer(long hostUserId, long targetUserId)
+    {
+        lock (_sync)
+        {
+            if (!_membership.TryGetValue(hostUserId, out var hostMembership))
+            {
+                return new OperationError(ErrorCode.NotInRoom, "Вы не в комнате.");
+            }
+
+            var room = hostMembership.Room;
+            var info = room.GetInfo();
+            if (info.HostUserId != hostUserId)
+            {
+                return new OperationError(ErrorCode.NotRoomHost, "Удалять игроков может только хост комнаты.");
+            }
+
+            if (targetUserId == hostUserId)
+            {
+                return new OperationError(ErrorCode.InvalidRoomState, "Себя удалить нельзя — выйдите из комнаты.");
+            }
+
+            if (!_membership.TryGetValue(targetUserId, out var targetMembership) || targetMembership.Room != room)
+            {
+                return new OperationError(ErrorCode.NotInRoom, "Этого игрока нет в вашей комнате.");
+            }
+
+            if (info.Status != RoomStatus.Waiting)
+            {
+                return new OperationError(ErrorCode.InvalidRoomState, "Во время гонки удалять игроков нельзя.");
+            }
+
+            _membership.Remove(targetUserId);
+            room.Remove(targetMembership.Player);
+            targetMembership.Player.Session.Send(new RoomLeftMessage(room.Id, "хозяин удалил вас из команды"));
+            return null;
+        }
+    }
+
     /// <summary>
     /// Быстрый поиск. Если в очереди кто-то есть — берём случайного соперника, создаём комнату
     /// и сразу запускаем отсчёт. Иначе ставим игрока в очередь.

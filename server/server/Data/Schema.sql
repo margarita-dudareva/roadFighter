@@ -43,6 +43,18 @@ CREATE INDEX IF NOT EXISTS ix_scores_track_time ON scores (track, race_time_ms) 
 CREATE INDEX IF NOT EXISTS ix_scores_score ON scores (score DESC);
 CREATE INDEX IF NOT EXISTS ix_scores_user ON scores (user_id, score DESC);
 
+-- Заявки в друзья: одна строка на заявку «от кого → кому», пока получатель не ответит.
+-- После «да» создаётся дружба (friends), после «нет» заявка просто удаляется.
+CREATE TABLE IF NOT EXISTS friend_requests (
+    from_user_id BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    to_user_id   BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (from_user_id, to_user_id),
+    CHECK (from_user_id <> to_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_friend_requests_to ON friend_requests (to_user_id);
+
 CREATE TABLE IF NOT EXISTS achievements (
     user_id     BIGINT      NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     code        TEXT        NOT NULL,

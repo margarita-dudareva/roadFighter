@@ -16,6 +16,8 @@ internal static class MessageFormatter
         ProfileMessage m => FormatProfile(m),
         TopScoresMessage m => FormatList("Рекорды", m.Entries, e => $"{e.Rank,3}. {e.Login,-20} {e.Score,8}"),
         TrackRecordsMessage m => FormatList("Рекорды трасс", m.Records, e => $"{Tracks.Name(e.Track),-20} {e.Login,-16} {Tracks.FormatTime(e.RaceTimeMs)}"),
+        FriendRequestListMessage m => FormatList("Заявки в друзья", m.Requests, r => $"{r.FromLogin} (id {r.FromUserId})"),
+        FriendRequestMessage m => $"{m.Request.FromLogin} хочет с вами дружить (id {m.Request.FromUserId}): accept {m.Request.FromUserId} / decline {m.Request.FromUserId}",
         PlayerFoundMessage m => $"Найден: {m.Login} (id {m.UserId}), {(m.IsOnline ? "онлайн" : "офлайн")}{(m.IsFriend ? ", уже друг" : string.Empty)}",
         OnlinePlayersMessage m => FormatList("Игроки онлайн", m.Players, p => p.IsFriend ? $"{p.Login} (друг)" : p.Login),
         FriendListMessage m => FormatList("Друзья", m.Friends, FormatFriend),

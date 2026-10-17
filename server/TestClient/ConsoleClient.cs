@@ -43,6 +43,8 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
           join <id>                           войти в комнату (в т.ч. по приглашению)
           leave                               выйти из комнаты
           quick [1-6] | unquick               быстрый поиск соперника (трасса) / отмена
+          requests                            входящие заявки в друзья
+          accept <id> | decline <id>          принять / отклонить заявку (id отправителя из requests)
           find <ник или id>                   найти игрока
           online                              игроки онлайн
           records                             рекорды трасс — самые быстрые заезды
@@ -67,7 +69,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
     private static readonly string[] Commands =
     [
         "connect", "ping", "echo", "bye", "drop",
-        "register", "login", "logout", "token", "profile", "top", "records", "online", "find",
+        "register", "login", "logout", "token", "profile", "top", "records", "online", "find", "requests", "accept", "decline",
         "friends", "addfriend", "unfriend", "invite", "chat",
         "rooms", "create", "join", "leave", "quick", "unquick", "start", "finish",
         "hello", "raw", "bytes", "burst", "slow", "hex", "autopong", "heartbeat", "help", "quit",
@@ -159,6 +161,15 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
 
             case "profile":
                 await SendAsync(new GetProfileMessage(Token));
+                break;
+
+            case "requests":
+                await SendAsync(new GetFriendRequestsMessage(Token));
+                break;
+
+            case "accept":
+            case "decline":
+                await SendAsync(new RespondFriendRequestMessage(Token, long.Parse(rest, CultureInfo.InvariantCulture), command.Equals("accept", StringComparison.OrdinalIgnoreCase)));
                 break;
 
             case "find":

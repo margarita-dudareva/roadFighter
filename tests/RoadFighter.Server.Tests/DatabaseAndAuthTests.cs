@@ -18,7 +18,7 @@ public class DatabaseAndAuthTests
             server,
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'");
 
-        Assert.Subset(tables.ToHashSet(), new HashSet<string> { "users", "friends", "scores", "achievements", "inventory" });
+        Assert.Subset(tables.ToHashSet(), new HashSet<string> { "users", "friends", "scores", "achievements", "inventory", "friend_requests" });
     }
 
     [Fact]

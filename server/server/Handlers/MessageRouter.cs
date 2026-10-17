@@ -116,6 +116,12 @@ internal sealed class MessageRouter(
             case AddFriendMessage add:
                 await friends.HandleAddAsync(session, user, add, cancellationToken);
                 break;
+            case GetFriendRequestsMessage:
+                await friends.HandleFriendRequestsAsync(session, user, cancellationToken);
+                break;
+            case RespondFriendRequestMessage respond:
+                await friends.HandleRespondAsync(session, user, respond, cancellationToken);
+                break;
             case RemoveFriendMessage remove:
                 await friends.HandleRemoveAsync(session, user, remove, cancellationToken);
                 break;
@@ -143,6 +149,9 @@ internal sealed class MessageRouter(
                 break;
             case LeaveRoomMessage:
                 lobby.HandleLeaveRoom(session, user);
+                break;
+            case KickFromRoomMessage kick:
+                lobby.HandleKick(session, user, kick);
                 break;
             case QuickMatchMessage quick:
                 lobby.HandleQuickMatch(session, user, quick);

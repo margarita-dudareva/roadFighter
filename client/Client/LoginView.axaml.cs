@@ -36,10 +36,10 @@ public sealed partial class LoginView : UserControl
     public void Attach(ServerConnection server) => _server = server;
 
     /// <summary>Показывает экран заново: пустой пароль, при необходимости — сообщение (например, «соединение потеряно»).</summary>
-    public void Reset(string? message = null)
+    public void Reset(string? message = null, bool isError = true)
     {
         PasswordBox.Text = string.Empty;
-        ShowStatus(message, isError: true);
+        ShowStatus(message, isError);
         LoginBox.Focus();
     }
 

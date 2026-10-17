@@ -20,6 +20,50 @@
                  FontSize="48" FontWeight="Bold" Foreground="Black"
                  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1122,19,0,0" />
 
+      <!-- Машина игрока по центру (в макете её видимая часть: x 735–1165, y 378–622; в файле вокруг неё прозрачные поля) -->
+      <Image x:Name="CarImage" Width="497" Height="331"
+             HorizontalAlignment="Left" VerticalAlignment="Top" Margin="712,338,0,0"
+             RenderOptions.BitmapInterpolationMode="HighQuality" />
+
+      <!-- Кнопка «+» слева от машины: добавить друга в команду (открывает список друзей онлайн) -->
+      <Image x:Name="AddTeammateButton" Source="/Assets/add-teammate.png" Width="134" Height="134" Cursor="Hand"
+             HorizontalAlignment="Left" VerticalAlignment="Top" Margin="245,446,0,0" />
+
+      <!-- Напарник по комнате: на месте «+» появляется его машина (меньше основной; пока у всех одинаковая) -->
+      <Image x:Name="TeammateCar" Width="497" Height="331" IsVisible="False"
+             HorizontalAlignment="Left" VerticalAlignment="Top" Margin="122,338,0,0"
+             RenderOptions.BitmapInterpolationMode="HighQuality" />
+
+      <!-- Имя напарника над его машиной: [корона, если он хозяин комнаты] и «×» — удалить из команды (только хозяину) -->
+      <Grid Width="600" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="61,292,0,0">
+        <StackPanel x:Name="TeammateNameRow" Orientation="Horizontal" HorizontalAlignment="Center" IsVisible="False">
+          <TextBlock x:Name="TeammateName" FontSize="46" FontWeight="Light" Foreground="Black"
+                     MaxWidth="420" TextTrimming="CharacterEllipsis" />
+          <Path x:Name="TeammateCrown" Data="M0,24 L3,4 L12,14 L18,0 L24,14 L33,4 L36,24 Z" Fill="#F5B642"
+                Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="False" />
+          <TextBlock x:Name="KickButton" Text="×" FontSize="46" FontWeight="Light" Foreground="Black"
+                     Margin="6,0,0,0" Cursor="Hand" IsVisible="False" />
+        </StackPanel>
+      </Grid>
+
+      <!-- Имя игрока над машиной и подпись «Улучшить» под ней (центры по макету: x≈957, y≈320 и y≈697) -->
+      <Grid Width="600" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="657,292,0,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+          <TextBlock x:Name="PlayerName" FontSize="46" FontWeight="Light" Foreground="Black"
+                     MaxWidth="480" TextTrimming="CharacterEllipsis" />
+          <!-- Корона — если вы хозяин комнаты, в которой есть напарник -->
+          <Path x:Name="MyCrown" Data="M0,24 L3,4 L12,14 L18,0 L24,14 L33,4 L36,24 Z" Fill="#F5B642"
+                Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="False" />
+        </StackPanel>
+      </Grid>
+      <TextBlock x:Name="UpgradeLabel" Text="Улучшить" Width="600" TextAlignment="Center"
+                 FontSize="46" FontWeight="Bold" Foreground="Black"
+                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="657,669,0,0" />
+
+      <!-- Друзья онлайн под заголовком (не больше трёх): кружок, ник, «+» — пригласить в комнату -->
+      <local:LobbyFriendsPanel x:Name="LobbyFriends"
+                               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1190,98,0,0" />
+
       <!-- Правая колонка: разделитель и рейтинг (рекорды трасс по времени заезда) -->
       <Border Width="1" Height="662" Background="Black"
               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1442,0,0,0" />
@@ -27,8 +71,17 @@
                          HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1443,0,0,0" />
       </Grid>
 
+      <!-- Всплывающее окно «Друзья онлайн» (по кнопке «+»), поверх лобби -->
+      <local:OnlineFriendsPopup x:Name="FriendsPopup" IsVisible="False" />
+
       <!-- Вкладка «Друзья»: рисуется поверх лобби в том же окне -->
       <local:FriendsView x:Name="Friends" IsVisible="False" Background="#DDEBD5" />
+
+      <!-- Предупреждения (например, «сначала удалите текущего напарника») -->
+      <local:MessagePopup x:Name="WarningPopup" IsVisible="False" />
+
+      <!-- Приглашение сыграть вместе — поверх любого экрана после входа -->
+      <local:GameInvitePopup x:Name="InvitePopup" IsVisible="False" />
 
       <!-- Вход и регистрация: показываются при запуске, поверх лобби -->
       <local:RegisterView x:Name="Register" IsVisible="False" Background="#DDEBD5" />

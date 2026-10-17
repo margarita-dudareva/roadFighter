@@ -17,9 +17,40 @@ internal sealed class FriendsHandler(FriendService friends)
             return;
         }
 
-        // Сначала ответ на запрос, затем побочные уведомления (достижения).
-        session.Send(new FriendUpdateMessage(result.Value!));
-        await friends.GrantFriendshipAchievementsAsync(user.UserId, result.Value!.UserId, cancellationToken);
+        var outcome = result.Value!;
+        if (outcome.NewFriend is { } friend)
+        {
+            // Встречная заявка: дружба создана сразу. Сначала ответ на запрос, затем достижения.
+            session.Send(new FriendUpdateMessage(friend));
+            await friends.GrantFriendshipAchievementsAsync(user.UserId, friend.UserId, cancellationToken);
+        }
+        else
+        {
+            session.Send(new AckMessage(PacketType.AddFriend, $"Заявка отправлена: {outcome.Login}."));
+        }
+    }
+
+    public async ValueTask HandleFriendRequestsAsync(ClientSession session, AuthenticatedUser user, CancellationToken cancellationToken) =>
+        session.Send(new FriendRequestListMessage(await friends.ListRequestsAsync(user.UserId, cancellationToken)));
+
+    public async ValueTask HandleRespondAsync(ClientSession session, AuthenticatedUser user, RespondFriendRequestMessage message, CancellationToken cancellationToken)
+    {
+        var result = await friends.RespondAsync(user, message.FromUserId, message.Accept, cancellationToken);
+        if (result.Error is { } error)
+        {
+            session.Send(error.ToMessage());
+            return;
+        }
+
+        if (message.Accept)
+        {
+            session.Send(new FriendUpdateMessage(result.Value!));
+            await friends.GrantFriendshipAchievementsAsync(user.UserId, message.FromUserId, cancellationToken);
+        }
+        else
+        {
+            session.Send(new AckMessage(PacketType.RespondFriendRequest, "Заявка отклонена."));
+        }
     }
 
     public async ValueTask HandleRemoveAsync(ClientSession session, AuthenticatedUser user, RemoveFriendMessage message, CancellationToken cancellationToken)

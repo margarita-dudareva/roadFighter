@@ -56,6 +56,10 @@ public static class MessageSerializer
             PacketType.FriendList => FriendListMessage.Read(ref reader),
             PacketType.FriendUpdate => FriendUpdateMessage.Read(ref reader),
             PacketType.FriendRemoved => FriendRemovedMessage.Read(ref reader),
+            PacketType.GetFriendRequests => GetFriendRequestsMessage.Read(ref reader),
+            PacketType.FriendRequestList => FriendRequestListMessage.Read(ref reader),
+            PacketType.FriendRequest => FriendRequestMessage.Read(ref reader),
+            PacketType.RespondFriendRequest => RespondFriendRequestMessage.Read(ref reader),
 
             PacketType.ListRooms => ListRoomsMessage.Read(ref reader),
             PacketType.RoomList => RoomListMessage.Read(ref reader),
@@ -68,6 +72,7 @@ public static class MessageSerializer
             PacketType.CancelQuickMatch => CancelQuickMatchMessage.Read(ref reader),
             PacketType.InviteToRoom => InviteToRoomMessage.Read(ref reader),
             PacketType.RoomInvite => RoomInviteMessage.Read(ref reader),
+            PacketType.KickFromRoom => KickFromRoomMessage.Read(ref reader),
 
             PacketType.StartGame => StartGameMessage.Read(ref reader),
             PacketType.GameCountdown => GameCountdownMessage.Read(ref reader),

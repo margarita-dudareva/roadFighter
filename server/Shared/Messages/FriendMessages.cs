@@ -3,7 +3,11 @@ using RoadFighter.Shared.Serialization;
 
 namespace RoadFighter.Shared.Messages;
 
-/// <summary>C→S. Добавить друга по логину. Дружба взаимная: оба получают <see cref="FriendUpdateMessage"/>.</summary>
+/// <summary>
+/// C→S. Отправить заявку в друзья по логину. Получателю (если он онлайн) придёт <see cref="FriendRequestMessage"/>,
+/// отправителю — <see cref="AckMessage"/>. Если получатель уже сам отправил заявку, дружба создаётся сразу
+/// и оба получают <see cref="FriendUpdateMessage"/>.
+/// </summary>
 public sealed record AddFriendMessage(string Token, string Login) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.AddFriend;
@@ -15,6 +19,55 @@ public sealed record AddFriendMessage(string Token, string Login) : IAuthenticat
     }
 
     public static AddFriendMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadString());
+}
+
+/// <summary>C→S. Мои входящие заявки в друзья (те, на которые ещё не ответили).</summary>
+public sealed record GetFriendRequestsMessage(string Token) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.GetFriendRequests;
+
+    public void Write(PayloadWriter writer) => writer.WriteString(Token);
+
+    public static GetFriendRequestsMessage Read(ref PayloadReader reader) => new(reader.ReadString());
+}
+
+/// <summary>S→C. Входящие заявки в друзья.</summary>
+public sealed record FriendRequestListMessage(IReadOnlyList<FriendRequestInfo> Requests) : IMessage
+{
+    public PacketType Type => PacketType.FriendRequestList;
+
+    public void Write(PayloadWriter writer) => writer.WriteList(Requests, static (w, item) => item.Write(w));
+
+    public static FriendRequestListMessage Read(ref PayloadReader reader) => new(reader.ReadList(FriendRequestInfo.Read));
+}
+
+/// <summary>S→C. Новая заявка в друзья — пришла, пока получатель онлайн.</summary>
+public sealed record FriendRequestMessage(FriendRequestInfo Request) : IMessage
+{
+    public PacketType Type => PacketType.FriendRequest;
+
+    public void Write(PayloadWriter writer) => Request.Write(writer);
+
+    public static FriendRequestMessage Read(ref PayloadReader reader) => new(FriendRequestInfo.Read(ref reader));
+}
+
+/// <summary>
+/// C→S. Ответ на заявку: <paramref name="Accept"/> = true — стать друзьями (оба получают
+/// <see cref="FriendUpdateMessage"/>), false — отклонить (в ответ <see cref="AckMessage"/>).
+/// </summary>
+public sealed record RespondFriendRequestMessage(string Token, long FromUserId, bool Accept) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.RespondFriendRequest;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteInt64(FromUserId);
+        writer.WriteBool(Accept);
+    }
+
+    public static RespondFriendRequestMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadString(), reader.ReadInt64(), reader.ReadBool());
 }
 
 /// <summary>C→S. Удалить друга по логину.</summary>

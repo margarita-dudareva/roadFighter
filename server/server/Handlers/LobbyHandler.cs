@@ -25,6 +25,14 @@ internal sealed class LobbyHandler(GameManager games)
     public void HandleLeaveRoom(ClientSession session, AuthenticatedUser user) =>
         SendIfError(session, games.LeaveRoom(Player(session, user), "вы вышли из комнаты"));
 
+    public void HandleKick(ClientSession session, AuthenticatedUser user, KickFromRoomMessage message)
+    {
+        var error = games.KickPlayer(user.UserId, message.UserId);
+        session.Send(error is not null
+            ? error.ToMessage()
+            : new AckMessage(PacketType.KickFromRoom, "Игрок удалён из команды."));
+    }
+
     public void HandleQuickMatch(ClientSession session, AuthenticatedUser user, QuickMatchMessage message)
     {
         var result = games.EnqueueQuickMatch(Player(session, user), message.Track);

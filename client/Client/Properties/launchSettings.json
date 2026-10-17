@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "Client": {
+      "commandName": "Project"
+    },
+    "Beta": {
+      "commandName": "Project",
+      "commandLineArgs": "--beta"
+    },
+    "Beta (второй игрок)": {
+      "commandName": "Project",
+      "commandLineArgs": "--beta=Beta2"
+    }
+  }
+}

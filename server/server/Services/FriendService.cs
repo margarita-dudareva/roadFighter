@@ -8,7 +8,10 @@ using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Server.Services;
 
-/// <summary>Друзья: добавление по логину, онлайн-статус, приглашения в комнату.</summary>
+/// <param name="NewFriend">Не <c>null</c>, если дружба создана сразу (встречная заявка); иначе заявка только отправлена.</param>
+internal sealed record AddFriendOutcome(FriendInfo? NewFriend, string Login);
+
+/// <summary>Друзья: заявки, онлайн-статус, приглашения в комнату.</summary>
 internal sealed class FriendService(
     FriendRepository friends,
     UserRepository users,
@@ -17,7 +20,11 @@ internal sealed class FriendService(
     GameManager games,
     AchievementService achievements)
 {
-    public async Task<Result<FriendInfo>> AddAsync(AuthenticatedUser user, string login, CancellationToken cancellationToken)
+    /// <summary>
+    /// Заявка в друзья. Получатель (если онлайн) сразу видит её; дружба появляется, только когда он согласится.
+    /// Если получатель уже сам отправил нам заявку, считаем это согласием и дружим сразу.
+    /// </summary>
+    public async Task<Result<AddFriendOutcome>> AddAsync(AuthenticatedUser user, string login, CancellationToken cancellationToken)
     {
         var target = await FindUserAsync(login, cancellationToken);
         if (target.Error is not null)
@@ -28,17 +35,53 @@ internal sealed class FriendService(
         var (targetId, targetLogin) = target.Value!;
         if (targetId == user.UserId)
         {
-            return Result<FriendInfo>.Fail(ErrorCode.CannotAddSelf, "Нельзя добавить в друзья самого себя.");
+            return Result<AddFriendOutcome>.Fail(ErrorCode.CannotAddSelf, "Нельзя добавить в друзья самого себя.");
         }
 
-        if (!await friends.AddAsync(user.UserId, targetId, cancellationToken))
+        if (await friends.AreFriendsAsync(user.UserId, targetId, cancellationToken))
         {
-            return Result<FriendInfo>.Fail(ErrorCode.AlreadyFriends, $"{targetLogin} уже у вас в друзьях.");
+            return Result<AddFriendOutcome>.Fail(ErrorCode.AlreadyFriends, $"{targetLogin} уже у вас в друзьях.");
         }
 
-        // Дружба взаимная — сообщаем второй стороне, если она онлайн.
-        presence.Find(targetId)?.Send(new FriendUpdateMessage(Describe(user.UserId, user.Login)));
-        return Result<FriendInfo>.Ok(Describe(targetId, targetLogin));
+        if (await friends.RemoveRequestAsync(targetId, user.UserId, cancellationToken))
+        {
+            await friends.AddAsync(user.UserId, targetId, cancellationToken);
+            presence.Find(targetId)?.Send(new FriendUpdateMessage(Describe(user.UserId, user.Login)));
+            return Result<AddFriendOutcome>.Ok(new AddFriendOutcome(Describe(targetId, targetLogin), targetLogin));
+        }
+
+        if (!await friends.AddRequestAsync(user.UserId, targetId, cancellationToken))
+        {
+            return Result<AddFriendOutcome>.Fail(ErrorCode.FriendRequestAlreadySent, $"Заявка для {targetLogin} уже отправлена.");
+        }
+
+        presence.Find(targetId)?.Send(new FriendRequestMessage(new FriendRequestInfo(user.UserId, user.Login)));
+        return Result<AddFriendOutcome>.Ok(new AddFriendOutcome(null, targetLogin));
+    }
+
+    /// <summary>Ответ на входящую заявку. При согласии дружба создаётся, и отправитель (если онлайн) узнаёт об этом.</summary>
+    public async Task<Result<FriendInfo>> RespondAsync(AuthenticatedUser user, long fromUserId, bool accept, CancellationToken cancellationToken)
+    {
+        if (!await friends.RemoveRequestAsync(fromUserId, user.UserId, cancellationToken)
+            || await users.FindByIdAsync(fromUserId, cancellationToken) is not { } sender)
+        {
+            return Result<FriendInfo>.Fail(ErrorCode.FriendRequestNotFound, "Заявка не найдена.");
+        }
+
+        var info = Describe(fromUserId, loginProtector.Decrypt(sender.LoginEncrypted));
+        if (accept)
+        {
+            await friends.AddAsync(user.UserId, fromUserId, cancellationToken);
+            presence.Find(fromUserId)?.Send(new FriendUpdateMessage(Describe(user.UserId, user.Login)));
+        }
+
+        return Result<FriendInfo>.Ok(info);
+    }
+
+    public async Task<IReadOnlyList<FriendRequestInfo>> ListRequestsAsync(long userId, CancellationToken cancellationToken)
+    {
+        var records = await friends.ListIncomingRequestsAsync(userId, cancellationToken);
+        return records.Select(r => new FriendRequestInfo(r.FromUserId, loginProtector.Decrypt(r.LoginEncrypted))).ToList();
     }
 
     /// <summary>Достижение «первый друг» обоим. Вызывается после ответа на запрос.</summary>
@@ -152,6 +195,11 @@ internal sealed class FriendService(
         if (presence.Find(friend.UserId) is not { } friendSession)
         {
             return new OperationError(ErrorCode.FriendOffline, $"{friend.Login} сейчас не в сети.");
+        }
+
+        if (room.GetInfo() is { } info && info.PlayerCount >= info.MaxPlayers)
+        {
+            return new OperationError(ErrorCode.RoomFull, "В комнате нет свободных мест.");
         }
 
         room.Invite(friend.UserId);

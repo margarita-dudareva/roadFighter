@@ -9,16 +9,32 @@ namespace RoadFighter.Client;
 /// Связывает экраны лобби с сервером: запрашивает рекорды трасс, друзей и игроков онлайн,
 /// раскладывает ответы по колонкам и отправляет действия игрока (поиск, добавить в друзья, в команду).
 /// </summary>
+/// <summary>Напарник по комнате: кто он, хозяин ли он, и хозяин ли мы.</summary>
+public sealed record TeammateInfo(long UserId, string Login, bool TeammateIsHost, bool IAmHost);
+
 public sealed class LobbyPresenter
 {
+    /// <summary>В команде — игрок и один напарник.</summary>
+    private const int TeamSize = 2;
+
     private static readonly TimeSpan OnlineRefreshInterval = TimeSpan.FromSeconds(5);
 
-    private enum Request { None, Search, AddFriend, Team }
+    private enum Request { None, Search, AddFriend, Team, Respond, Join, Kick }
 
     private readonly ServerConnection _server;
     private readonly RatingPanel _rating;
     private readonly FriendsView _friendsView;
+    private readonly LobbyFriendsPanel _lobbyFriends;
+    private readonly OnlineFriendsPopup _popup;
+    private readonly GameInvitePopup _invitePopup;
+    private readonly MessagePopup _warningPopup;
+    private TeammateInfo? _teammate;
+    private readonly Queue<RoomInviteMessage> _invites = new();
+    private RoomInviteMessage? _currentInvite;
+    private int _joinAfterLeave;
+    private HashSet<string> _roomMembers = [];
     private readonly Dictionary<long, FriendInfo> _friends = [];
+    private readonly Dictionary<long, FriendRequestInfo> _requests = [];
     private readonly HashSet<string> _pendingAdds = new(StringComparer.CurrentCultureIgnoreCase);
     private readonly DispatcherTimer _onlineTimer;
     private Request _lastRequest;
@@ -26,8 +42,36 @@ public sealed class LobbyPresenter
     private string? _teamInviteTarget;
     private int _roomId;
 
-    public LobbyPresenter(ServerConnection server, RatingPanel rating, FriendsView friendsView)
+    /// <summary>Напарник по комнате изменился: первый другой игрок в комнате или <c>null</c>, если мы одни.</summary>
+    public event Action<TeammateInfo?>? TeammateChanged;
+
+    /// <summary>«×» рядом с напарником: хозяин удаляет его из команды, а приглашённый выходит из команды сам.</summary>
+    public void RemoveTeammate(TeammateInfo teammate)
     {
+        if (teammate.IAmHost)
+        {
+            _lastRequest = Request.Kick;
+            Send(new KickFromRoomMessage(_server.Token, teammate.UserId));
+        }
+        else
+        {
+            _lastRequest = Request.Kick;
+            Send(new LeaveRoomMessage(_server.Token));
+        }
+    }
+
+    private void SetTeammate(TeammateInfo? teammate)
+    {
+        _teammate = teammate;
+        TeammateChanged?.Invoke(teammate);
+    }
+
+    public LobbyPresenter(ServerConnection server, RatingPanel rating, FriendsView friendsView, LobbyFriendsPanel lobbyFriends, OnlineFriendsPopup popup, GameInvitePopup invitePopup, MessagePopup warningPopup)
+    {
+        _warningPopup = warningPopup;
+        _invitePopup = invitePopup;
+        _popup = popup;
+        _lobbyFriends = lobbyFriends;
         _server = server;
         _rating = rating;
         _friendsView = friendsView;
@@ -36,6 +80,14 @@ public sealed class LobbyPresenter
         _friendsView.SearchRequested += OnSearchRequested;
         _friendsView.AddFriendRequested += OnAddFriendRequested;
         _friendsView.AddToTeamRequested += OnAddToTeamRequested;
+        _friendsView.RequestAnswered += OnRequestAnswered;
+        _lobbyFriends.InviteRequested += OnAddToTeamRequested;
+        _invitePopup.Answered += OnInviteAnswered;
+        _popup.InviteRequested += login =>
+        {
+            _popup.IsVisible = false;
+            OnAddToTeamRequested(login);
+        };
 
         _onlineTimer = new DispatcherTimer { Interval = OnlineRefreshInterval };
         _onlineTimer.Tick += (_, _) => Send(new GetOnlinePlayersMessage(_server.Token));
@@ -45,6 +97,7 @@ public sealed class LobbyPresenter
     public void Start()
     {
         _friends.Clear();
+        _requests.Clear();
         _roomId = 0;
         RefreshLobby();
     }
@@ -54,6 +107,17 @@ public sealed class LobbyPresenter
     {
         _onlineTimer.Stop();
         _friends.Clear();
+        _lobbyFriends.SetFriends([]);
+        _popup.SetFriends([]);
+        _popup.IsVisible = false;
+        _invites.Clear();
+        _currentInvite = null;
+        _joinAfterLeave = 0;
+        _roomMembers = [];
+        SetTeammate(null);
+        _invitePopup.IsVisible = false;
+        _requests.Clear();
+        _friendsView.SetRequests([]);
         _pendingAdds.Clear();
         _roomId = 0;
         _teamInviteTarget = null;
@@ -64,6 +128,7 @@ public sealed class LobbyPresenter
     {
         Send(new GetTrackRecordsMessage(_server.Token));
         Send(new GetFriendsMessage(_server.Token));
+        Send(new GetFriendRequestsMessage(_server.Token));
     }
 
     /// <summary>Открыта/закрыта вкладка «Друзья»: пока она открыта, список игроков онлайн обновляется сам.</summary>
@@ -76,8 +141,20 @@ public sealed class LobbyPresenter
         }
 
         Send(new GetFriendsMessage(_server.Token));
+        Send(new GetFriendRequestsMessage(_server.Token));
         Send(new GetOnlinePlayersMessage(_server.Token));
         _onlineTimer.Start();
+    }
+
+    private void OnRequestAnswered(FriendRequestInfo request, bool accept)
+    {
+        _lastRequest = Request.Respond;
+        _requests.Remove(request.FromUserId);
+        ShowRequests();
+        if (accept)
+            _pendingAdds.Add(request.FromLogin); // когда придёт FriendUpdate, покажем «добавлен в друзья»
+
+        Send(new RespondFriendRequestMessage(_server.Token, request.FromUserId, accept));
     }
 
     private void OnSearchRequested(string query)
@@ -97,6 +174,16 @@ public sealed class LobbyPresenter
     /// <summary>«Команда» — своя комната: если её ещё нет, создаём закрытую и зовём в неё друга.</summary>
     private void OnAddToTeamRequested(string login)
     {
+        if (_teammate is { } current)
+        {
+            // В команде только двое: чтобы позвать другого, нужно сначала убрать текущего напарника.
+            _popup.IsVisible = false;
+            _warningPopup.Show(current.IAmHost
+                ? $"У вас уже есть напарник — {current.Login}. Чтобы играть с другим игроком, сначала удалите {current.Login} из команды (кнопка × рядом с его ником)."
+                : $"Вы в команде с {current.Login}. Чтобы играть с другим игроком, сначала выйдите из команды (кнопка × рядом с ником {current.Login}).");
+            return;
+        }
+
         _lastRequest = Request.Team;
         if (_roomId != 0)
         {
@@ -105,7 +192,7 @@ public sealed class LobbyPresenter
         }
 
         _teamInviteTarget = login;
-        Send(new CreateRoomMessage(_server.Token, "Команда", ProtocolConstants.MaxPlayersPerRoom, IsPrivate: true));
+        Send(new CreateRoomMessage(_server.Token, "Команда", TeamSize, IsPrivate: true));
     }
 
     private void OnMessage(IMessage message)
@@ -114,6 +201,19 @@ public sealed class LobbyPresenter
         {
             case TrackRecordsMessage records:
                 _rating.SetRecords(records.Records);
+                break;
+
+            case FriendRequestListMessage requests:
+                _requests.Clear();
+                foreach (var request in requests.Requests)
+                    _requests[request.FromUserId] = request;
+                ShowRequests();
+                break;
+
+            case FriendRequestMessage incoming:
+                _requests[incoming.Request.FromUserId] = incoming.Request;
+                ShowRequests();
+                Notify($"{incoming.Request.FromLogin} хочет с вами дружить.");
                 break;
 
             case FriendListMessage list:
@@ -139,11 +239,22 @@ public sealed class LobbyPresenter
 
             case PlayerFoundMessage found:
                 _lastSearchLogin = found.Login;
+                _lastRequest = Request.None;
                 _friendsView.ShowSearchResult(found);
+                break;
+
+            case RoomInviteMessage invite:
+                if (_currentInvite?.RoomId != invite.RoomId && !_invites.Any(i => i.RoomId == invite.RoomId))
+                    _invites.Enqueue(invite);
+                ShowNextInvite();
                 break;
 
             case RoomStateMessage state:
                 _roomId = state.Room.RoomId;
+                AnnounceRoomChanges(state);
+                var me = state.Players.FirstOrDefault(p => string.Equals(p.Login, _server.Session?.Login, StringComparison.CurrentCultureIgnoreCase));
+                var other = state.Players.FirstOrDefault(p => p != me);
+                SetTeammate(other is null ? null : new TeammateInfo(other.UserId, other.Login, other.IsHost, me?.IsHost ?? false));
                 if (_teamInviteTarget is { } target)
                 {
                     _teamInviteTarget = null;
@@ -152,12 +263,42 @@ public sealed class LobbyPresenter
 
                 break;
 
-            case RoomLeftMessage:
+            case RoomLeftMessage left:
+                if (left.Reason.Contains("удалил", StringComparison.Ordinal))
+                    Notify("Хозяин удалил вас из команды.");
+                else if (_joinAfterLeave == 0 && _lastRequest == Request.Kick)
+                {
+                    Notify("Вы вышли из команды.");
+                    _lastRequest = Request.None;
+                }
+
                 _roomId = 0;
+                _roomMembers = [];
+                SetTeammate(null);
+                if (_joinAfterLeave != 0)
+                {
+                    // Принимаем приглашение: сначала вышли из своей комнаты, теперь входим в чужую.
+                    var roomId = _joinAfterLeave;
+                    _joinAfterLeave = 0;
+                    _lastRequest = Request.Join;
+                    Send(new JoinRoomMessage(_server.Token, roomId));
+                }
+
+                break;
+
+            case AckMessage ack when ack.RequestType == PacketType.KickFromRoom:
+                _lastRequest = Request.None;
+                Notify(ack.Message);
+                break;
+
+            case AckMessage ack when ack.RequestType is PacketType.AddFriend or PacketType.RespondFriendRequest:
+                _pendingAdds.Clear();
+                _lastRequest = Request.None;
+                Notify(ack.Message);
                 break;
 
             case AckMessage ack when ack.RequestType == PacketType.InviteToRoom:
-                _friendsView.ShowNotice(ack.Message);
+                Notify(ack.Message);
                 break;
 
             case ErrorMessage error:
@@ -176,7 +317,7 @@ public sealed class LobbyPresenter
         {
             // Игрок стал другом: у него пропадает кнопка «добавить в друзья» в поиске и среди онлайн.
             if (_pendingAdds.Remove(friend.Login))
-                _friendsView.ShowNotice($"{friend.Login} добавлен в друзья.");
+                Notify($"{friend.Login} добавлен в друзья.");
 
             Send(new GetOnlinePlayersMessage(_server.Token));
             if (string.Equals(_lastSearchLogin, friend.Login, StringComparison.CurrentCultureIgnoreCase))
@@ -193,21 +334,102 @@ public sealed class LobbyPresenter
                 break;
             case Request.AddFriend:
                 _pendingAdds.Clear();
-                _friendsView.ShowNotice(error.Message);
+                Notify(error.Message);
                 break;
             case Request.Team:
                 _teamInviteTarget = null;
-                _friendsView.ShowNotice(error.Message);
+                Notify(error.Message);
+                break;
+            case Request.Kick:
+                Notify(error.Message);
+                break;
+            case Request.Join:
+                Notify(error.Message); // например, комната уже закрыта или заполнена
+                break;
+            case Request.Respond:
+                _pendingAdds.Clear();
+                Notify(error.Message);
+                Send(new GetFriendRequestsMessage(_server.Token)); // список заявок мог устареть
                 break;
         }
 
         _lastRequest = Request.None;
     }
 
-    private void ShowFriends() =>
-        _friendsView.SetFriends(_friends.Values
+    /// <summary>Сообщение показывается и на вкладке «Друзья», и на главном экране — смотря где игрок.</summary>
+    private void Notify(string text)
+    {
+        _friendsView.ShowNotice(text);
+        _lobbyFriends.ShowNotice(text);
+    }
+
+    /// <summary>Показывает следующее приглашение, если окно сейчас свободно.</summary>
+    private void ShowNextInvite()
+    {
+        if (_currentInvite is not null || !_invites.TryDequeue(out var next))
+            return;
+
+        _currentInvite = next;
+        _invitePopup.Show(next.FromLogin);
+    }
+
+    private void OnInviteAnswered(bool accept)
+    {
+        var invite = _currentInvite;
+        _currentInvite = null;
+        _invitePopup.IsVisible = false;
+
+        if (accept && invite is not null)
+        {
+            if (_roomId != 0)
+            {
+                _joinAfterLeave = invite.RoomId;
+                _lastRequest = Request.Join;
+                Send(new LeaveRoomMessage(_server.Token));
+            }
+            else
+            {
+                _lastRequest = Request.Join;
+                Send(new JoinRoomMessage(_server.Token, invite.RoomId));
+            }
+        }
+
+        ShowNextInvite();
+    }
+
+    /// <summary>Сообщение, когда кто-то вошёл в нашу комнату (или мы вошли в чужую).</summary>
+    private void AnnounceRoomChanges(RoomStateMessage state)
+    {
+        var members = state.Players.Select(p => p.Login).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        var me = _server.Session?.Login;
+
+        if (_roomMembers.Count == 0)
+        {
+            if (members.Count > 1)
+                Notify($"Вы в команде: {string.Join(", ", members.Where(m => !string.Equals(m, me, StringComparison.CurrentCultureIgnoreCase)))}.");
+        }
+        else
+        {
+            var joined = members.Except(_roomMembers, StringComparer.CurrentCultureIgnoreCase).ToList();
+            if (joined.Count > 0)
+                Notify($"{string.Join(", ", joined)} присоединился к команде.");
+        }
+
+        _roomMembers = members;
+    }
+
+    private void ShowRequests() => _friendsView.SetRequests(_requests.Values);
+
+    private void ShowFriends()
+    {
+        var sorted = _friends.Values
             .OrderByDescending(f => f.IsOnline)
-            .ThenBy(f => f.Login, StringComparer.CurrentCultureIgnoreCase));
+            .ThenBy(f => f.Login, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        _friendsView.SetFriends(sorted);
+        _lobbyFriends.SetFriends(sorted);
+        _popup.SetFriends(sorted);
+    }
 
     private async void Send(IMessage message)
     {
@@ -217,7 +439,7 @@ public sealed class LobbyPresenter
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
         {
-            _friendsView.ShowNotice("Нет соединения с сервером.");
+            Notify("Нет соединения с сервером.");
         }
     }
 }

@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.MessagePopup">
+  <!-- Окно с предупреждением и кнопкой «ок» -->
+  <Grid>
+    <Border x:Name="Backdrop" Background="#66000000" />
+
+    <Border Width="720" Background="#DDEBD5" BorderBrush="Black" BorderThickness="2"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="36" Margin="48,44">
+        <TextBlock x:Name="Message" FontSize="32" FontWeight="SemiBold" Foreground="Black"
+                   TextAlignment="Center" TextWrapping="Wrap" />
+        <Button x:Name="OkButton" Content="ок" Width="160" Height="56" FontSize="24" FontWeight="Bold"
+                Foreground="Black" Background="#D9D9D9" CornerRadius="0" Padding="0" Cursor="Hand"
+                HorizontalAlignment="Center"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.OnlineFriendsPopup">
+  <!-- Всплывающее окно поверх лобби: затемнение (клик по нему закрывает) и панель со списком друзей онлайн -->
+  <Grid>
+    <Border x:Name="Backdrop" Background="#66000000" />
+
+    <Border Width="640" Height="620" Background="#DDEBD5" BorderBrush="Black" BorderThickness="2"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" Margin="40,32,24,16">
+          <TextBlock Text="Друзья онлайн" FontSize="40" FontWeight="Bold" Foreground="Black"
+                     HorizontalAlignment="Left" VerticalAlignment="Center" />
+          <TextBlock x:Name="CloseButton" Text="✕" FontSize="32" Foreground="Black" Cursor="Hand"
+                     HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- Если друзей больше, чем влезает, список прокручивается -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="40,8,24,24">
+            <StackPanel x:Name="Rows" Spacing="26" />
+            <TextBlock x:Name="EmptyText" Text="Сейчас никого из друзей нет в сети." FontSize="26"
+                       Foreground="#555555" TextWrapping="Wrap" IsVisible="False" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

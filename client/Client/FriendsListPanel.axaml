@@ -3,6 +3,10 @@
              x:Class="RoadFighter.Client.FriendsListPanel">
   <!-- Если друзей больше, чем влезает по высоте, список прокручивается -->
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel x:Name="Rows" Spacing="46" Margin="78,21,0,24" />
+    <StackPanel Spacing="46" Margin="78,21,0,24">
+      <!-- Заявки в друзья — выше списка друзей -->
+      <StackPanel x:Name="RequestRows" Spacing="30" />
+      <StackPanel x:Name="Rows" Spacing="46" />
+    </StackPanel>
   </ScrollViewer>
 </UserControl>
