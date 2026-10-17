@@ -10,8 +10,8 @@
   <!-- Макет рисуется на холсте 1920×1080 и масштабируется под реальный экран -->
   <Viewbox Stretch="Uniform">
     <Grid x:Name="Root" Width="1920" Height="1080">
-      <!-- Главный экран лобби -->
-      <Grid x:Name="LobbyView">
+      <!-- Главный экран лобби (виден после входа) -->
+      <Grid x:Name="LobbyView" IsVisible="False">
       <!-- Заголовки колонок (по макету: центры x=805 и x=1272, по вертикали y≈108) -->
       <TextBlock Text="Достижения" Width="400" TextAlignment="Center"
                  FontSize="48" FontWeight="Bold" Foreground="Black"
@@ -29,6 +29,10 @@
 
       <!-- Вкладка «Друзья»: рисуется поверх лобби в том же окне -->
       <local:FriendsView x:Name="Friends" IsVisible="False" Background="#DDEBD5" />
+
+      <!-- Вход и регистрация: показываются при запуске, поверх лобби -->
+      <local:RegisterView x:Name="Register" IsVisible="False" Background="#DDEBD5" />
+      <local:LoginView x:Name="Login" Background="#DDEBD5" />
     </Grid>
   </Viewbox>
 </Window>

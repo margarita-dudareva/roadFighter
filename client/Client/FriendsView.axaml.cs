@@ -1,13 +1,21 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
 
 public sealed partial class FriendsView : UserControl
 {
+    private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+
     public FriendsView()
     {
         InitializeComponent();
+        _noticeTimer.Tick += (_, _) =>
+        {
+            _noticeTimer.Stop();
+            Notice.IsVisible = false;
+        };
         OnlinePlayers.AddFriendRequested += login => AddFriendRequested?.Invoke(login);
         FriendsList.AddToTeamRequested += login => AddToTeamRequested?.Invoke(login);
         FindFriend.AddFriendRequested += login => AddFriendRequested?.Invoke(login);
@@ -30,6 +38,15 @@ public sealed partial class FriendsView : UserControl
     public event Action<string>? AddToTeamRequested;
 
     public void SetFriends(IEnumerable<FriendInfo> friends) => FriendsList.SetFriends(friends);
+
+    /// <summary>Показывает короткое сообщение внизу вкладки; через несколько секунд оно исчезает.</summary>
+    public void ShowNotice(string text)
+    {
+        Notice.Text = text;
+        Notice.IsVisible = true;
+        _noticeTimer.Stop();
+        _noticeTimer.Start();
+    }
 
     public void SetOnlinePlayers(IEnumerable<OnlinePlayerInfo> players) => OnlinePlayers.SetPlayers(players);
 

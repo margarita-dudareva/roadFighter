@@ -1,0 +1,232 @@
+using System.Net.Sockets;
+using Avalonia.Threading;
+using RoadFighter.Shared.Messages;
+using RoadFighter.Shared.Networking;
+using RoadFighter.Shared.Protocol;
+
+namespace RoadFighter.Client.Network;
+
+/// <summary>Результат входа: либо сессия, либо текст ошибки для показа игроку.</summary>
+public sealed record AuthResult(AuthSuccessMessage? Session, string? Error, ErrorCode? Code = null);
+
+/// <summary>
+/// Соединение клиента с сервером: подключение и Hello, ответы на Ping, вход по логину и паролю.
+/// Остальные сообщения от сервера уходят в <see cref="MessageReceived"/> в потоке интерфейса.
+/// </summary>
+public sealed class ServerConnection : IDisposable
+{
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly string _host;
+    private readonly int _port;
+    private PacketConnection? _connection;
+    private CancellationTokenSource? _lifetime;
+    private TaskCompletionSource<IMessage>? _pendingAuth;
+
+    public ServerConnection(string host, int port)
+    {
+        _host = host;
+        _port = port;
+    }
+
+    /// <summary>Адрес из переменной RF_SERVER (<c>host:port</c>), иначе локальный сервер.</summary>
+    public static ServerConnection FromEnvironment()
+    {
+        var value = Environment.GetEnvironmentVariable("RF_SERVER");
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            var parts = value.Split(':', 2);
+            return new ServerConnection(parts[0], parts.Length == 2 && int.TryParse(parts[1], out var port) ? port : ProtocolConstants.DefaultPort);
+        }
+
+        return new ServerConnection("127.0.0.1", ProtocolConstants.DefaultPort);
+    }
+
+    public bool IsConnected => _connection is { IsClosed: false };
+
+    /// <summary>Вошедший пользователь, пока соединение живо.</summary>
+    public AuthSuccessMessage? Session { get; private set; }
+
+    public string Token => Session?.Token ?? string.Empty;
+
+    /// <summary>Сообщение от сервера (кроме служебных Ping и ответа на вход), в потоке интерфейса.</summary>
+    public event Action<IMessage>? MessageReceived;
+
+    /// <summary>Соединение потеряно или закрыто сервером (в потоке интерфейса).</summary>
+    public event Action<string>? Disconnected;
+
+    public Task<AuthResult> LoginAsync(string login, string password) =>
+        AuthenticateAsync(new LoginMessage(login, password));
+
+    /// <summary>
+    /// Регистрирует игрока. Сервер при этом сразу выполняет вход, но экран регистрации должен вернуть игрока
+    /// ко входу, поэтому после успеха соединение закрывается и сессии нет.
+    /// </summary>
+    public async Task<AuthResult> RegisterAsync(string login, string password)
+    {
+        var result = await AuthenticateAsync(new RegisterMessage(login, password));
+        if (result.Session is not null)
+            Close();
+        return result;
+    }
+
+    public ValueTask SendAsync(IMessage message) =>
+        _connection is { IsClosed: false } connection
+            ? connection.SendAsync(message)
+            : throw new InvalidOperationException("Нет соединения с сервером.");
+
+    public void Dispose() => Close();
+
+    private async Task<AuthResult> AuthenticateAsync(IMessage request)
+    {
+        try
+        {
+            if (!IsConnected && await ConnectAsync() is { } connectError)
+                return new AuthResult(null, connectError);
+
+            var pending = new TaskCompletionSource<IMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingAuth = pending;
+            await SendAsync(request);
+
+            var reply = await pending.Task.WaitAsync(ReplyTimeout);
+            switch (reply)
+            {
+                case AuthSuccessMessage success:
+                    Session = success;
+                    return new AuthResult(success, null);
+                case ErrorMessage error:
+                    if (error.Code == ErrorCode.TooManyAttempts)
+                        Close(); // сервер сейчас разорвёт соединение — следующая попытка подключится заново
+                    return new AuthResult(null, error.Message, error.Code);
+                default:
+                    return new AuthResult(null, "Неожиданный ответ сервера.");
+            }
+        }
+        catch (TimeoutException)
+        {
+            Close();
+            return new AuthResult(null, "Сервер не отвечает. Попробуйте ещё раз.");
+        }
+        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            Close();
+            return new AuthResult(null, "Соединение с сервером потеряно. Попробуйте ещё раз.");
+        }
+        finally
+        {
+            _pendingAuth = null;
+        }
+    }
+
+    /// <returns>Текст ошибки или <c>null</c>, если подключились и сервер принял Hello.</returns>
+    private async Task<string?> ConnectAsync()
+    {
+        Close();
+
+        using var timeout = new CancellationTokenSource(ConnectTimeout);
+        PacketConnection connection;
+        try
+        {
+            connection = await PacketConnection.ConnectAsync(_host, _port, timeout.Token);
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        {
+            return $"Не удалось подключиться к серверу ({_host}:{_port}).";
+        }
+
+        try
+        {
+            await connection.SendAsync(new HelloMessage(ProtocolConstants.Version), timeout.Token);
+            var packet = await connection.ReceiveAsync(timeout.Token);
+            if (packet is null)
+            {
+                connection.Dispose();
+                return "Сервер закрыл соединение.";
+            }
+
+            switch (MessageSerializer.Deserialize(packet.Value))
+            {
+                case WelcomeMessage:
+                    break;
+                case ErrorMessage error:
+                    connection.Dispose();
+                    return error.Message;
+                default:
+                    connection.Dispose();
+                    return "Неожиданный ответ сервера.";
+            }
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException or ProtocolException or IOException)
+        {
+            connection.Dispose();
+            return "Не удалось связаться с сервером.";
+        }
+
+        _connection = connection;
+        _lifetime = new CancellationTokenSource();
+        _ = Task.Run(() => ReceiveLoopAsync(connection, _lifetime.Token));
+        return null;
+    }
+
+    private async Task ReceiveLoopAsync(PacketConnection connection, CancellationToken token)
+    {
+        var reason = "сервер закрыл соединение";
+        try
+        {
+            while (await connection.ReceiveAsync(token) is { } packet)
+            {
+                var received = MessageSerializer.Deserialize(packet);
+                switch (received)
+                {
+                    case PingMessage ping:
+                        await connection.SendAsync(new PongMessage(ping.Timestamp), token);
+                        break;
+                    case DisconnectMessage disconnect:
+                        reason = disconnect.Reason;
+                        return;
+                    case AuthSuccessMessage or ErrorMessage when _pendingAuth is { } pending:
+                        pending.TrySetResult(received);
+                        break;
+                    case var message:
+                        Dispatcher.UIThread.Post(() => MessageReceived?.Invoke(message));
+                        break;
+                }
+            }
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            return; // Закрыли сами.
+        }
+        catch (Exception ex) when (ex is SocketException or IOException or ProtocolException or ObjectDisposedException)
+        {
+            reason = "сетевая ошибка";
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                _pendingAuth?.TrySetException(new IOException(reason));
+
+                // Сразу помечаем соединение закрытым, чтобы следующий вход переподключился.
+                // Сообщение «соединение потеряно» нужно только вошедшему игроку; при неудачном входе
+                // (например, сервер закрыл соединение после слишком многих попыток) важнее текст ошибки входа.
+                var wasLoggedIn = Session is not null;
+                if (ReferenceEquals(_connection, connection))
+                    Close();
+                if (wasLoggedIn)
+                    Dispatcher.UIThread.Post(() => Disconnected?.Invoke(reason));
+            }
+        }
+    }
+
+    private void Close()
+    {
+        Session = null;
+        _lifetime?.Cancel();
+        _lifetime?.Dispose();
+        _lifetime = null;
+        _connection?.Dispose();
+        _connection = null;
+    }
+}

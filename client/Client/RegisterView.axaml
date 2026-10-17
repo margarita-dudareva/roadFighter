@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.RegisterView">
+  <UserControl.Resources>
+    <!-- Поля как на макете: без рамки и фона, только чёрная линия снизу -->
+    <Thickness x:Key="TextControlBorderThemeThickness">0,0,0,3</Thickness>
+    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0,0,0,3</Thickness>
+    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Black" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Black" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Black" />
+    <SolidColorBrush x:Key="TextControlForeground" Color="Black" />
+    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="Black" />
+    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="Black" />
+  </UserControl.Resources>
+
+  <!-- Экран регистрации (координаты по макету 1920×1080) -->
+  <Grid>
+    <TextBlock Text="Регистрация" FontSize="64" FontWeight="SemiBold" Foreground="Black"
+               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,316,0,0" />
+
+    <!-- Подписи неизменяемы; вводить данные можно только в строки с чёрной линией под ними -->
+    <TextBlock Text="Логин (имя игрока)" FontSize="46" FontWeight="Medium" Foreground="Black"
+               IsHitTestVisible="False"
+               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,450,0,0" />
+    <TextBox x:Name="LoginBox" MaxLength="32"
+             Width="449" Height="52" FontSize="34"
+             TextAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+             Padding="0,0,0,2" CornerRadius="0"
+             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,504,0,0" />
+
+    <TextBlock Text="Пароль" FontSize="46" FontWeight="Medium" Foreground="Black"
+               IsHitTestVisible="False"
+               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,600,0,0" />
+    <TextBox x:Name="PasswordBox" PasswordChar="●" MaxLength="128"
+             Width="449" Height="52" FontSize="34"
+             TextAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+             Padding="0,0,0,2" CornerRadius="0"
+             HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,654,0,0" />
+
+    <!-- «Игрок создан» или ошибка (логин занят и т. п.) -->
+    <TextBlock x:Name="Status" FontSize="30" FontWeight="SemiBold" TextAlignment="Center"
+               TextWrapping="Wrap" Width="760"
+               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,760,0,0" />
+
+    <TextBlock x:Name="LoginLink" Text="Войти" Cursor="Hand"
+               FontSize="32" FontWeight="SemiBold" Foreground="Black"
+               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,866,0,0" />
+
+    <!-- Стрелка «назад» ко входу -->
+    <Border x:Name="BackButton" Cursor="Hand" Background="Transparent"
+            Width="76" Height="56" Padding="10"
+            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,16,0,0">
+      <Path Stroke="Black" StrokeThickness="3" StrokeLineCap="Round" StrokeJoin="Round"
+            Data="M52,16 L0,16 M16,0 L0,16 L16,32"
+            HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Border>
+  </Grid>
+</UserControl>

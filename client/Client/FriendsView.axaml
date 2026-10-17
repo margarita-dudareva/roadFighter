@@ -31,6 +31,11 @@
     <local:OnlinePlayersPanel x:Name="OnlinePlayers" Width="630" Margin="1290,160,0,0"
                               HorizontalAlignment="Left" VerticalAlignment="Stretch" />
 
+    <!-- Короткое сообщение внизу: «добавлен в друзья», «приглашение отправлено», ошибки -->
+    <TextBlock x:Name="Notice" FontSize="28" FontWeight="SemiBold" Foreground="Black" TextAlignment="Center"
+               TextWrapping="Wrap" Width="900" IsVisible="False"
+               HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40" />
+
     <!-- Стрелка «назад» -->
     <Border x:Name="BackButton" Cursor="Hand" Background="Transparent"
             Width="76" Height="56" Padding="10"
