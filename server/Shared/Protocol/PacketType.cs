@@ -66,6 +66,8 @@ public enum PacketType : ushort
     InviteToRoom = 0x0069,
     RoomInvite = 0x006A,
     KickFromRoom = 0x006B,
+    RoomChat = 0x006C,
+    RoomChatBroadcast = 0x006D,
 
     // 0x007x — игра в комнате
     StartGame = 0x0070,
@@ -74,5 +76,7 @@ public enum PacketType : ushort
     FinishRace = 0x0073,
     RaceResults = 0x0074,
 
-    // 0x01xx и выше — зарезервировано под игровой процесс (ввод, состояние трассы)
+    // 0x01xx — игровой процесс: состояние машин во время заезда
+    PlayerState = 0x0100,
+    OpponentState = 0x0101,
 }

@@ -19,7 +19,7 @@ public sealed class LobbyPresenter
 
     private static readonly TimeSpan OnlineRefreshInterval = TimeSpan.FromSeconds(5);
 
-    private enum Request { None, Search, AddFriend, Team, Respond, Join, Kick }
+    private enum Request { None, Search, AddFriend, Team, Respond, Join, Kick, Play }
 
     private readonly ServerConnection _server;
     private readonly RatingPanel _rating;
@@ -41,9 +41,51 @@ public sealed class LobbyPresenter
     private string? _lastSearchLogin;
     private string? _teamInviteTarget;
     private int _roomId;
+    private bool _searching;
 
     /// <summary>Напарник по комнате изменился: первый другой игрок в комнате или <c>null</c>, если мы одни.</summary>
     public event Action<TeammateInfo?>? TeammateChanged;
+
+    /// <summary>Начался или закончился быстрый поиск соперника.</summary>
+    public event Action<bool>? SearchingChanged;
+
+    /// <summary>
+    /// «Играть». С напарником гонку запускает хозяин команды. Одному — быстрый поиск случайного соперника
+    /// (если игрок один в своей комнате, сначала выходим из неё); повторное нажатие отменяет поиск.
+    /// </summary>
+    public void Play()
+    {
+        _lastRequest = Request.Play;
+        if (_searching)
+        {
+            Send(new CancelQuickMatchMessage(_server.Token));
+            return;
+        }
+
+        if (_teammate is { } teammate)
+        {
+            if (teammate.IAmHost)
+                Send(new StartGameMessage(_server.Token));
+            else
+            {
+                _lastRequest = Request.None;
+                Notify($"Гонку запускает хозяин команды — {teammate.Login}.");
+            }
+            return;
+        }
+
+        if (_roomId != 0)
+            Send(new LeaveRoomMessage(_server.Token));
+        Send(new QuickMatchMessage(_server.Token));
+    }
+
+    private void SetSearching(bool searching)
+    {
+        if (_searching == searching)
+            return;
+        _searching = searching;
+        SearchingChanged?.Invoke(searching);
+    }
 
     /// <summary>«×» рядом с напарником: хозяин удаляет его из команды, а приглашённый выходит из команды сам.</summary>
     public void RemoveTeammate(TeammateInfo teammate)
@@ -121,6 +163,7 @@ public sealed class LobbyPresenter
         _pendingAdds.Clear();
         _roomId = 0;
         _teamInviteTarget = null;
+        SetSearching(false);
     }
 
     /// <summary>Показан главный экран лобби: обновляем рейтинг трасс.</summary>
@@ -251,6 +294,7 @@ public sealed class LobbyPresenter
 
             case RoomStateMessage state:
                 _roomId = state.Room.RoomId;
+                SetSearching(false); // быстрый поиск нашёл соперника — мы уже в комнате
                 AnnounceRoomChanges(state);
                 var me = state.Players.FirstOrDefault(p => string.Equals(p.Login, _server.Session?.Login, StringComparison.CurrentCultureIgnoreCase));
                 var other = state.Players.FirstOrDefault(p => p != me);
@@ -301,6 +345,18 @@ public sealed class LobbyPresenter
                 Notify(ack.Message);
                 break;
 
+            case AckMessage ack when ack.RequestType == PacketType.QuickMatch:
+                _lastRequest = Request.None;
+                SetSearching(true);
+                Notify("Ищем соперника… Нажмите «Отмена», чтобы прекратить поиск.");
+                break;
+
+            case AckMessage ack when ack.RequestType == PacketType.CancelQuickMatch:
+                _lastRequest = Request.None;
+                SetSearching(false);
+                Notify(ack.Message);
+                break;
+
             case ErrorMessage error:
                 OnError(error);
                 break;
@@ -345,6 +401,11 @@ public sealed class LobbyPresenter
                 break;
             case Request.Join:
                 Notify(error.Message); // например, комната уже закрыта или заполнена
+                break;
+            case Request.Play:
+                if (error.Code == ErrorCode.InvalidRoomState)
+                    SetSearching(false); // отменяли поиск, а соперник уже нашёлся
+                Notify(error.Message);
                 break;
             case Request.Respond:
                 _pendingAdds.Clear();

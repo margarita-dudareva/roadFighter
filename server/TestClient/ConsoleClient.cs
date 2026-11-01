@@ -42,6 +42,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
           create <название> [2-4] [private] [track:1-6]   создать комнату (трассы: 1 пригород, 2 лес, 3 мост, 4 пляж, 5 горы, 6 село)
           join <id>                           войти в комнату (в т.ч. по приглашению)
           leave                               выйти из комнаты
+          say <текст>                         сообщение в чат своей комнаты
           quick [1-6] | unquick               быстрый поиск соперника (трасса) / отмена
           requests                            входящие заявки в друзья
           accept <id> | decline <id>          принять / отклонить заявку (id отправителя из requests)
@@ -71,7 +72,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
         "connect", "ping", "echo", "bye", "drop",
         "register", "login", "logout", "token", "profile", "top", "records", "online", "find", "requests", "accept", "decline",
         "friends", "addfriend", "unfriend", "invite", "chat",
-        "rooms", "create", "join", "leave", "quick", "unquick", "start", "finish",
+        "rooms", "create", "join", "leave", "say", "quick", "unquick", "start", "finish",
         "hello", "raw", "bytes", "burst", "slow", "hex", "autopong", "heartbeat", "help", "quit",
     ];
 
@@ -246,6 +247,10 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
 
             case "chat":
                 await SendAsync(new ChatMessage(Token, RequireArgument(rest, "текст")));
+                break;
+
+            case "say":
+                await SendAsync(new RoomChatMessage(Token, RequireArgument(rest, "текст")));
                 break;
 
             case "bye":

@@ -29,7 +29,9 @@ internal static class MessageFormatter
         RoomLeftMessage m => $"Вы покинули комнату #{m.RoomId}: {m.Reason}",
         RoomInviteMessage m => $"{m.FromLogin} приглашает в комнату #{m.RoomId} «{m.RoomName}»",
         GameCountdownMessage m => $"Комната #{m.RoomId}: старт через {m.Seconds} с...",
-        RaceStartedMessage m => $"Комната #{m.RoomId}: СТАРТ! Лимит {m.TimeLimitSeconds} с. Финиш: finish <очки>",
+        RaceStartedMessage m => $"Комната #{m.RoomId}: СТАРТ! Лимит {m.TimeLimitSeconds} с, seed {m.Seed}. Финиш: finish <очки>",
+        RoomChatBroadcastMessage m => $"[комната #{m.RoomId}] {m.SenderLogin}: {m.Text}",
+        OpponentStateMessage m => $"Соперник {m.UserId}: {m.Distance:F0} px, x {m.CarX:F0}, {m.Speed:F0} px/c {m.Flags}",
         RaceResultsMessage m => FormatList(
             $"Итоги гонки в комнате #{m.RoomId}",
             m.Results,

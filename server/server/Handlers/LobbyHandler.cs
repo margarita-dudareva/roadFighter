@@ -6,7 +6,7 @@ using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Server.Handlers;
 
-/// <summary>Лобби: список комнат, создание/вход/выход, быстрый поиск, старт и финиш гонки.</summary>
+/// <summary>Лобби: список комнат, создание/вход/выход, быстрый поиск, чат комнаты, старт, состояние машин и финиш гонки.</summary>
 internal sealed class LobbyHandler(GameManager games)
 {
     public void HandleListRooms(ClientSession session) =>
@@ -64,6 +64,24 @@ internal sealed class LobbyHandler(GameManager games)
         session.Send(error is not null
             ? error.ToMessage()
             : new AckMessage(PacketType.FinishRace, "Финиш засчитан, ждём остальных."));
+    }
+
+    /// <summary>Состояние машины — соперникам по комнате. Ответа нет ни при успехе, ни при ошибке.</summary>
+    public void HandlePlayerState(AuthenticatedUser user, PlayerStateMessage message) =>
+        games.GetRoomOf(user.UserId)?.RelayState(user.UserId, message);
+
+    public void HandleRoomChat(ClientSession session, AuthenticatedUser user, RoomChatMessage message)
+    {
+        // Переводы строк и прочие управляющие символы — в пробелы: сообщение показывается одной строкой.
+        var text = new string(message.Text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
+        if (text.Length is 0 or > ProtocolConstants.MaxChatLength)
+        {
+            session.Send(new ErrorMessage(ErrorCode.InvalidChatMessage, $"Сообщение — от 1 до {ProtocolConstants.MaxChatLength} символов."));
+            return;
+        }
+
+        var room = games.GetRoomOf(user.UserId);
+        SendIfError(session, room is null ? NotInRoom() : room.Chat(user.UserId, user.Login, text));
     }
 
     private static RoomPlayer Player(ClientSession session, AuthenticatedUser user) => new(user.UserId, user.Login, session);

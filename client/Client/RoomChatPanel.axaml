@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.RoomChatPanel">
+  <!-- Чат команды в лобби: видят только игроки комнаты. Enter — отправить, Esc — убрать фокус из строки ввода -->
+  <Border Background="#F3F8EF" BorderBrush="Black" BorderThickness="1" CornerRadius="14" Padding="18,12">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <TextBlock Text="Чат команды" FontSize="30" FontWeight="Bold" Foreground="Black" />
+      <ScrollViewer x:Name="Scroll" Grid.Row="1" Margin="0,8" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="Lines" Spacing="4" />
+      </ScrollViewer>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <TextBox x:Name="Input" FontSize="24" MaxLength="200" Watermark="Сообщение…" />
+        <Button x:Name="SendButton" Grid.Column="1" Content="Отправить" FontSize="22" Margin="8,0,0,0"
+                Foreground="White" Background="#3E8E41" Cursor="Hand" VerticalAlignment="Stretch"
+                VerticalContentAlignment="Center" />
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

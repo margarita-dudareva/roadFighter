@@ -30,6 +30,7 @@ internal sealed class GameSession : IAsyncDisposable
     private bool _recordingResults;
     private long _hostUserId;
     private long _ticks;
+    private int _seed;
 
     public GameSession(
         int id,
@@ -195,6 +196,7 @@ internal sealed class GameSession : IAsyncDisposable
 
             _finishOrder.Clear();
             _completionRequested = false;
+            _seed = Random.Shared.Next(); // у каждого заезда своя расстановка машин и грязи
             SetStatusLocked(RoomStatus.Countdown);
             BroadcastLocked(new GameCountdownMessage(Id, (int)Math.Ceiling(_options.CountdownDuration.TotalSeconds)));
             BroadcastStateLocked();
@@ -230,6 +232,48 @@ internal sealed class GameSession : IAsyncDisposable
                 _completionRequested = true; // итоги подведёт игровой цикл на ближайшем тике
             }
 
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Пересылает состояние машины игрока остальным игрокам комнаты. Только во время заезда и только
+    /// осмысленные числа — иначе пакет молча отбрасывается (он приходит 20 раз в секунду, ошибки на каждый не нужны).
+    /// </summary>
+    public void RelayState(long userId, PlayerStateMessage state)
+    {
+        if (!float.IsFinite(state.Distance) || !float.IsFinite(state.CarX) || !float.IsFinite(state.Speed))
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (_status != RoomStatus.Racing || !_players.Exists(p => p.UserId == userId))
+            {
+                return;
+            }
+
+            var packet = MessageSerializer.Serialize(
+                new OpponentStateMessage(userId, state.Distance, state.CarX, state.Speed, state.Flags));
+            foreach (var player in _players.Where(p => p.UserId != userId))
+            {
+                player.Session.Send(packet);
+            }
+        }
+    }
+
+    /// <summary>Сообщение в чат комнаты: получают все её игроки, включая отправителя. Работает в любом состоянии комнаты.</summary>
+    public OperationError? Chat(long userId, string login, string text)
+    {
+        lock (_sync)
+        {
+            if (!_players.Exists(p => p.UserId == userId))
+            {
+                return new OperationError(ErrorCode.NotInRoom, "Вы не в этой комнате.");
+            }
+
+            BroadcastLocked(new RoomChatBroadcastMessage(Id, userId, login, text));
             return null;
         }
     }
@@ -275,7 +319,7 @@ internal sealed class GameSession : IAsyncDisposable
             {
                 case RoomStatus.Countdown when elapsed >= _options.CountdownDuration:
                     SetStatusLocked(RoomStatus.Racing);
-                    BroadcastLocked(new RaceStartedMessage(Id, (int)_options.RaceTimeLimit.TotalSeconds));
+                    BroadcastLocked(new RaceStartedMessage(Id, (int)_options.RaceTimeLimit.TotalSeconds, _seed));
                     BroadcastStateLocked();
                     return null;
 

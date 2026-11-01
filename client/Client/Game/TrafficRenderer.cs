@@ -1,0 +1,93 @@
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using RoadFighter.Shared.Messages;
+
+namespace RoadFighter.Client.Game;
+
+/// <summary>
+/// Спрайты всего, что движется по дороге: машины потока (в обе стороны), грязь и машины игроков.
+/// Картинки грузятся один раз на тему; расстановку на каждый заезд даёт <see cref="RaceWorld"/>.
+/// </summary>
+public sealed class TrafficRenderer
+{
+    private readonly Bitmap[] _up;   // машина едет вверх (попутная)
+    private readonly Bitmap[] _down; // машина едет вниз (встречная)
+    private readonly Bitmap _mud;
+    private readonly Bitmap _player;
+    private readonly TrafficSpriteInfo[] _sprites;
+    private readonly List<TrafficCar> _cars = new();
+    private readonly List<MudPatch> _mudPatches = new();
+
+    public TrafficRenderer(TrackConfig config)
+    {
+        var textures = config.TrafficTextures;
+        _up = new Bitmap[textures.Length];
+        _down = new Bitmap[textures.Length];
+        _sprites = new TrafficSpriteInfo[textures.Length];
+        for (var i = 0; i < textures.Length; i++)
+        {
+            var (file, facesUp) = textures[i];
+            var sprite = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{file}", TrackConfig.TrafficHeight);
+            var turned = SpriteLoader.Rotate180(sprite);
+            (_up[i], _down[i]) = facesUp ? (sprite, turned) : (turned, sprite);
+            _sprites[i] = new TrafficSpriteInfo(sprite.PixelSize.Width, sprite.PixelSize.Height);
+        }
+
+        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{config.MudTexture}", TrackConfig.MudHeight);
+        _player = SpriteLoader.LoadCropped(CarImages.GameUri(ItemCodes.StarterCar), TrackConfig.CarHeight, rotate180: !config.PlayerSpriteFacesUp);
+    }
+
+    /// <summary>Мир заезда с размерами этих спрайтов — по ним считаются столкновения.</summary>
+    public RaceWorld CreateWorld(TrackConfig config) =>
+        new(config, _sprites, _mud.PixelSize.Width, _mud.PixelSize.Height);
+
+    /// <summary>Грязь половины экрана — под машинами.</summary>
+    public void DrawMud(DrawingContext context, int offsetX, float distance, RaceWorld world)
+    {
+        world.Mud.Collect(_mudPatches, distance, distance + TrackConfig.ScreenHeight);
+        foreach (var mud in _mudPatches)
+            context.DrawImage(_mud, new Rect(offsetX + mud.X, ScreenY(mud.WorldY, mud.Height, distance), mud.Width, mud.Height));
+    }
+
+    /// <summary>Поток машин половины экрана в момент <paramref name="time"/> от старта заезда.</summary>
+    public void DrawTraffic(DrawingContext context, int offsetX, float distance, RaceWorld world, float time)
+    {
+        world.Traffic.Collect(_cars, distance, distance + TrackConfig.ScreenHeight, time);
+        foreach (var car in _cars)
+        {
+            var bitmap = car.Oncoming ? _down[car.Sprite] : _up[car.Sprite];
+            var x = (int)Math.Round(offsetX + car.X - car.Width / 2f);
+            context.DrawImage(bitmap, new Rect(x, ScreenY(car.WorldY, car.Height, distance), car.Width, car.Height));
+        }
+    }
+
+    /// <summary>
+    /// Машина игрока на своей половине. Пока её крутит после удара — вращается, на грязи — виляет,
+    /// пока неуязвима — мигает. <paramref name="clock"/> — секунды для анимации.
+    /// </summary>
+    public void DrawPlayer(DrawingContext context, int offsetX, IRacerView racer, double clock)
+    {
+        if (racer.Flags.HasFlag(RacerFlags.Blinking) && (int)(clock * 12) % 2 == 1)
+            return;
+
+        var width = _player.PixelSize.Width;
+        var height = _player.PixelSize.Height;
+        var centerX = offsetX + racer.CarX;
+        var centerY = TrackConfig.CarScreenY + height / 2.0;
+
+        var angle = racer.Flags.HasFlag(RacerFlags.Spinning) ? clock * 4 * Math.PI // два оборота в секунду
+            : racer.Flags.HasFlag(RacerFlags.Skidding) ? Math.Sin(clock * 14) * 0.35
+            : 0;
+
+        using (context.PushTransform(
+                   Matrix.CreateTranslation(-centerX, -centerY) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(centerX, centerY)))
+        {
+            context.DrawImage(_player, new Rect((int)Math.Round(centerX - width / 2.0), TrackConfig.CarScreenY, width, height));
+        }
+    }
+
+    /// <summary>Мировая Y низа объекта → Y его верха на экране (целое — иначе спрайты дрожат).</summary>
+    private static int ScreenY(float worldY, int height, float distance) =>
+        (int)Math.Floor(TrackConfig.ScreenHeight - (worldY - distance) - height);
+}

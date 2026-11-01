@@ -59,6 +59,34 @@ public sealed class TrackConfig
     public const int TreeHeight = 60;
     public const int BushHeight = 26;
 
+    // Поток машин. Скорость полосы, px/с: встречные едут сверху вниз (отрицательная скорость),
+    // попутные — снизу вверх, но медленнее игрока. В одной полосе все машины едут с одной скоростью,
+    // поэтому никогда не наезжают друг на друга.
+    public const float OncomingLaneSpeed = -150f;
+    public const float SlowLaneSpeed = 120f;   // ForwardLaneLeftX
+    public const float FastLaneSpeed = 170f;   // ForwardLaneRightX
+    /// <summary>Высота машины потока на экране, px (ширина — по пропорциям картинки).</summary>
+    public const int TrafficHeight = 40;
+    /// <summary>Кусок делится на столько слотов по высоте; в каждом слоте полосы — не больше одной машины.</summary>
+    public const int TrafficSlotsPerPiece = 2;
+    /// <summary>Отступ машины от краёв слота: между машинами одной полосы всегда не меньше 2×отступ.</summary>
+    public const int TrafficSlotMargin = 20;
+    /// <summary>Вероятность машины в слоте: попутные полосы и встречная.</summary>
+    public const double ForwardTrafficChance = 0.4;
+    public const double OncomingTrafficChance = 0.35;
+    /// <summary>Попутные машины появляются с этого куска, встречные — с этого (чтобы старт был свободен).</summary>
+    public const int FirstForwardTrafficPiece = 1;
+    public const int FirstOncomingTrafficPiece = 2;
+
+    // Грязь (лужи) на асфальте
+    public const int MudHeight = 26;
+    public const double MudChance = 0.45;
+    /// <summary>Первый кусок, где может быть грязь.</summary>
+    public const int FirstMudPiece = 2;
+
+    /// <summary>Хитбокс меньше картинки на столько пикселей с каждой стороны — касание краешком прощается.</summary>
+    public const int HitboxInset = 2;
+
     // Ресурсы: avares://RoadFighter.Client/Assets/Road/{Theme}/track/{name}
     public string Theme { get; init; } = "suburbs";
     public string StartTexture { get; init; } = "start.png";
@@ -69,10 +97,26 @@ public sealed class TrackConfig
     public string[] DecorTextures { get; init; } =
         { "house1.png", "house2.png", "tree1.png", "tree2.png", "bush.png", "bush2.png", "bush4.png" };
 
+    /// <summary>
+    /// Машины потока в assets/.../{Theme}/cars и куда они смотрят на картинке: true — носом вверх.
+    /// Картинку, смотрящую не туда, куда едет машина, разворачиваем при загрузке.
+    /// </summary>
+    public (string File, bool FacesUp)[] TrafficTextures { get; init; } =
+        { ("bolide.png", true), ("geely.png", true), ("reno.png", true), ("matiz.png", false) };
+
+    /// <summary>Картинка лужи грязи в assets/.../{Theme}/objects.</summary>
+    public string MudTexture { get; init; } = "71b42483-383e-4e07-a0cf-e200fe2719f2.png";
+
+    /// <summary>Спрайт машины игрока (assets/categories/player/game) нарисован носом вниз — при загрузке разворачиваем.</summary>
+    public bool PlayerSpriteFacesUp { get; init; } = false;
+
     /// <summary>Сколько кусков в трассе: 0 = start, 1..N-2 = track, N-1 = finish.</summary>
     public int TrackPieces { get; init; } = 30;
 
-    /// <summary>Seed трассы (для детерминированной расстановки декора).</summary>
+    /// <summary>
+    /// Seed заезда — приходит от сервера в RaceStarted, один на всех игроков комнаты. Из него детерминированно
+    /// строятся декор, поток машин и грязь, поэтому у обоих игроков трасса одинаковая.
+    /// </summary>
     public int Seed { get; init; } = 12345;
 
     /// <summary>distance, при котором машина целиком (задний край) проехала финишную линию в последнем куске.</summary>

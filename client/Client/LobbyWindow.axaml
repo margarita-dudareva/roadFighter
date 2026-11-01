@@ -66,7 +66,11 @@
       <local:LobbyFriendsPanel x:Name="LobbyFriends"
                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1190,98,0,0" />
 
-      <!-- Кнопка «Играть»: открывает окно с трассой -->
+      <!-- Чат команды под машиной напарника: виден, пока в комнате есть напарник -->
+      <local:RoomChatPanel x:Name="ChatPanel" Width="600" Height="330" IsVisible="False"
+                           HorizontalAlignment="Left" VerticalAlignment="Top" Margin="40,720,0,0" />
+
+      <!-- Кнопка «Играть»: с напарником — старт гонки (хозяин), одному — быстрый поиск соперника -->
       <Button x:Name="PlayButton" Content="Играть" Width="420" Height="110"
               FontSize="56" FontWeight="Bold" Foreground="White" Background="#3E8E41"
               HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Cursor="Hand"
@@ -98,5 +102,9 @@
   </Viewbox>
   <!-- Игровое поле — вне Viewbox, чтобы масштаб был целым и без сглаживания -->
   <game:GameView x:Name="Game" IsVisible="False" />
+  <!-- Строка ввода чата во время заезда (Enter на игровом поле): Enter — отправить, Esc — отмена -->
+  <TextBox x:Name="GameChatInput" IsVisible="False" Width="640" FontSize="24" MaxLength="200"
+           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,16"
+           Watermark="Сообщение команде: Enter — отправить, Esc — отмена" />
   </Grid>
 </Window>

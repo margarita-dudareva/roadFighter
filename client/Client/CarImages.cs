@@ -22,9 +22,13 @@ public static class CarImages
     /// <summary>Спрайт машины для гонки. Неизвестный код — стартовая машина.</summary>
     public static Bitmap Game(string code) => Load("game", Resolve(code).Game);
 
+    /// <summary>Путь к спрайту машины для гонки (игровое поле само обрезает и масштабирует картинку).</summary>
+    public static string GameUri(string code) => AssetUri("game", Resolve(code).Game);
+
     private static (string Lobby, string Game) Resolve(string code) =>
         Files.TryGetValue(code, out var files) ? files : Files[ItemCodes.StarterCar];
 
-    private static Bitmap Load(string folder, string file) =>
-        new(AssetLoader.Open(new Uri($"avares://RoadFighter.Client/Assets/Cars/{folder}/{file}")));
+    private static Bitmap Load(string folder, string file) => new(AssetLoader.Open(new Uri(AssetUri(folder, file))));
+
+    private static string AssetUri(string folder, string file) => $"avares://RoadFighter.Client/Assets/Cars/{folder}/{file}";
 }

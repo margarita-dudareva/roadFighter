@@ -153,6 +153,9 @@ internal sealed class MessageRouter(
             case KickFromRoomMessage kick:
                 lobby.HandleKick(session, user, kick);
                 break;
+            case RoomChatMessage chat:
+                lobby.HandleRoomChat(session, user, chat);
+                break;
             case QuickMatchMessage quick:
                 lobby.HandleQuickMatch(session, user, quick);
                 break;
@@ -164,6 +167,9 @@ internal sealed class MessageRouter(
                 break;
             case FinishRaceMessage finish:
                 lobby.HandleFinishRace(session, user, finish);
+                break;
+            case PlayerStateMessage state:
+                lobby.HandlePlayerState(user, state);
                 break;
 
             default:

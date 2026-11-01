@@ -153,6 +153,40 @@ public sealed record KickFromRoomMessage(string Token, long UserId) : IAuthentic
     public static KickFromRoomMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadInt64());
 }
 
+/// <summary>
+/// C→S. Сообщение в чат своей комнаты (команды). Текст — от 1 до <see cref="ProtocolConstants.MaxChatLength"/> символов
+/// после обрезки пробелов. Его получают все игроки комнаты, включая отправителя, как <see cref="RoomChatBroadcastMessage"/>.
+/// </summary>
+public sealed record RoomChatMessage(string Token, string Text) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.RoomChat;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteString(Text);
+    }
+
+    public static RoomChatMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadString());
+}
+
+/// <summary>S→C. Сообщение чата комнаты — рассылается всем её игрокам.</summary>
+public sealed record RoomChatBroadcastMessage(int RoomId, long SenderId, string SenderLogin, string Text) : IMessage
+{
+    public PacketType Type => PacketType.RoomChatBroadcast;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt32(RoomId);
+        writer.WriteInt64(SenderId);
+        writer.WriteString(SenderLogin);
+        writer.WriteString(Text);
+    }
+
+    public static RoomChatBroadcastMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadInt32(), reader.ReadInt64(), reader.ReadString(), reader.ReadString());
+}
+
 /// <summary>S→C. Приглашение в комнату от друга. Принять — отправить <see cref="JoinRoomMessage"/>.</summary>
 public sealed record RoomInviteMessage(int RoomId, string RoomName, long FromUserId, string FromLogin) : IMessage
 {

@@ -1,35 +1,35 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 
 namespace RoadFighter.Client.Game;
 
 /// <summary>
 /// Загружает спрайты декора и рисует декор видимых кусков. Расстановку берёт у DecorSpawner.
-/// Исходные картинки большие и с прозрачными полями: при загрузке обрезаем по видимой части
-/// и уменьшаем до высоты из TrackConfig.
+/// Спрайты грузятся один раз (через SpriteLoader), а расстановка пересоздаётся на каждый заезд — у заездов разный seed.
 /// </summary>
 public sealed class DecorRenderer
 {
-    private const byte AlphaThreshold = 24;
-
     private readonly Bitmap[] _bitmaps;
-    public DecorSpawner Spawner { get; }
+    private readonly DecorSpriteInfo[] _infos;
+    public DecorSpawner Spawner { get; private set; }
 
     public DecorRenderer(TrackConfig config)
     {
         var names = config.DecorTextures;
         _bitmaps = new Bitmap[names.Length];
-        var infos = new DecorSpriteInfo[names.Length];
+        _infos = new DecorSpriteInfo[names.Length];
         for (var i = 0; i < names.Length; i++)
         {
             var kind = KindOf(names[i]);
-            _bitmaps[i] = Load(config, names[i], HeightOf(kind));
-            infos[i] = new DecorSpriteInfo(kind, _bitmaps[i].PixelSize.Width, _bitmaps[i].PixelSize.Height);
+            _bitmaps[i] = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{names[i]}", HeightOf(kind));
+            _infos[i] = new DecorSpriteInfo(kind, _bitmaps[i].PixelSize.Width, _bitmaps[i].PixelSize.Height);
         }
-        Spawner = new DecorSpawner(config, infos);
+        Spawner = new DecorSpawner(config, _infos);
     }
+
+    /// <summary>Новый заезд: та же тема (спрайты), но своя расстановка по seed из config.</summary>
+    public void Reset(TrackConfig config) => Spawner = new DecorSpawner(config, _infos);
 
     /// <summary>Рисует декор половины экрана. Объект куска first-1 тоже может заходить на экран своей верхней частью.</summary>
     public void Draw(DrawingContext context, int offsetX, float distance)
@@ -60,51 +60,4 @@ public sealed class DecorRenderer
         DecorKind.Tree => TrackConfig.TreeHeight,
         _ => TrackConfig.BushHeight,
     };
-
-    private static Bitmap Load(TrackConfig config, string name, int targetHeight)
-    {
-        var uri = new Uri($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{name}");
-        var source = new Bitmap(AssetLoader.Open(uri));
-        var crop = VisibleBounds(source);
-
-        var scale = (double)targetHeight / crop.Height;
-        var target = new PixelSize(Math.Max(1, (int)Math.Round(crop.Width * scale)), targetHeight);
-
-        var result = new RenderTargetBitmap(target);
-        using (var context = result.CreateDrawingContext())
-        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
-        {
-            context.DrawImage(source, new Rect(crop.X, crop.Y, crop.Width, crop.Height), new Rect(0, 0, target.Width, target.Height));
-        }
-        return result;
-    }
-
-    /// <summary>Границы непрозрачной части картинки (отсекает пустые прозрачные поля).</summary>
-    private static PixelRect VisibleBounds(Bitmap bitmap)
-    {
-        var size = bitmap.PixelSize;
-        var stride = size.Width * 4;
-        var buffer = new byte[stride * size.Height];
-        unsafe
-        {
-            fixed (byte* ptr = buffer)
-                bitmap.CopyPixels(new PixelRect(size), (IntPtr)ptr, buffer.Length, stride);
-        }
-
-        // формат пикселя: BGRA или RGBA — альфа в любом случае четвёртый байт
-        int minX = size.Width, minY = size.Height, maxX = -1, maxY = -1;
-        for (var y = 0; y < size.Height; y++)
-        {
-            var row = y * stride;
-            for (var x = 0; x < size.Width; x++)
-            {
-                if (buffer[row + x * 4 + 3] < AlphaThreshold) continue;
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
-                if (y < minY) minY = y;
-                maxY = y;
-            }
-        }
-        return maxX < 0 ? new PixelRect(size) : new PixelRect(minX, minY, maxX - minX + 1, maxY - minY + 1);
-    }
 }
