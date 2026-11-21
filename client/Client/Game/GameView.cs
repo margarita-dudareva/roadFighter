@@ -19,6 +19,8 @@ public sealed class GameView : Control
     private readonly HashSet<Key> _pressed = new();
     private ScrollingTrack? _track;
     private DecorRenderer? _decor;
+    private ObstacleRenderer? _obstacleRenderer;
+    private RaceObstacle[] _obstacles = [];
     private bool _loopActive;
     private TimeSpan? _lastFrame;
 
@@ -41,8 +43,10 @@ public sealed class GameView : Control
     {
         _track ??= new ScrollingTrack(_config);
         _decor ??= new DecorRenderer(_config);
+        _obstacleRenderer ??= new ObstacleRenderer(_config);
+        _obstacles = ObstacleSpawner.Generate(_config, _obstacleRenderer.Sprites, Random.Shared.Next());
         foreach (var player in _players)
-            player.Reset();
+            player.Reset(_obstacles);
         Focus();
         InvalidateVisual();
         StartLoop();
@@ -99,12 +103,13 @@ public sealed class GameView : Control
         }
     }
 
-    /// <summary>Одна половина экрана: порядок снизу вверх — дорога → декор → (препятствия — позже) → машина → HUD.</summary>
+    /// <summary>Рисует дорогу, декор, препятствия, машину и HUD на половине игрока.</summary>
     private void DrawHalf(DrawingContext context, int offsetX, PlayerRace player, IBrush carBrush)
     {
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
         _track!.Draw(context, offsetX, player.Distance);
         _decor!.Draw(context, offsetX, player.Distance);
+        _obstacleRenderer!.Draw(context, offsetX, player.Distance, _obstacles);
 
         var carX = offsetX + (int)Math.Round(player.CarX - TrackConfig.CarWidth / 2f);
         context.FillRectangle(carBrush, new Rect(carX, TrackConfig.CarScreenY, TrackConfig.CarWidth, TrackConfig.CarHeight));

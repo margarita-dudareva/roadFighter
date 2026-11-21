@@ -43,3 +43,6 @@ public enum ErrorCode : ushort
     AlreadySearching = 38,
     InvalidRoomSettings = 39,
 }
+
+
+

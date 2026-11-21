@@ -20,6 +20,7 @@
     <!-- Куски трассы и декор (тема suburbs) -->
     <AvaloniaResource Include="..\..\assets\categories\road\suburbs\track\*.png" Link="Assets\Road\suburbs\track\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\suburbs\objects\*.png" Link="Assets\Road\suburbs\objects\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\**\objects\obstacles\*.png" Link="Assets\Road\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
