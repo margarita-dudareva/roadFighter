@@ -19,9 +19,12 @@ public sealed class TrackConfig
     public const int AsphaltLeft = 99;
     public const int AsphaltRight = 217;
     public const int OncomingLaneX = 121;
+    public const int OncomingLaneDividerX = 144;
     public const int ForwardLaneLeftX = 161;
     public const int ForwardLaneDividerX = 177;
     public const int ForwardLaneRightX = 197;
+    public const int LeftShoulderX = AsphaltLeft - 9;
+    public const int RightShoulderX = AsphaltRight + 9;
 
     // Положение машины и старта
     public const int CarScreenY = 260;
@@ -73,8 +76,9 @@ public sealed class TrackConfig
     /// <summary>Сколько кусков в трассе: 0 = start, 1..N-2 = track, N-1 = finish.</summary>
     public int TrackPieces { get; init; } = 30;
 
-    /// <summary>Общее количество препятствий на заезд для текущей темы.</summary>
-    public int ObstacleCount { get; init; } = 5;
+    public int OilPuddleCount { get; init; } = 5;
+    public int AccidentCount { get; init; } = 2;
+    public int PedestrianCount { get; init; } = 3;
 
     /// <summary>Seed трассы (для детерминированной расстановки декора).</summary>
     public int Seed { get; init; } = 12345;

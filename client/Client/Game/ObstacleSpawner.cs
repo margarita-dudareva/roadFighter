@@ -1,20 +1,37 @@
 namespace RoadFighter.Client.Game;
 
-internal readonly record struct ObstacleSpriteInfo(int Width, int Height, ObstacleEffect Effect);
+internal readonly record struct ObstacleSpriteInfo(int Width, int Height, ObstacleDefinition Definition);
 
 /// <summary>WorldY — мировая координата нижнего края препятствия, растёт вверх по трассе.</summary>
-internal readonly record struct RaceObstacle(int Sprite, int CenterX, int WorldY, ObstacleSpriteInfo Info)
+internal readonly record struct RaceObstacle(int Sprite, int WorldY, ObstacleSpriteInfo Info, ObstaclePlacement Placement)
 {
-    public bool IntersectsCar(float previousX, float previousDistance, float carX, float distance)
+    private const int CrossingStartAhead = 200;
+    private const int CarFront = TrackConfig.ScreenHeight - TrackConfig.CarScreenY;
+
+    public float AdvanceX(float x, float previousDistance, float distance, float dt)
     {
-        // Расширяем препятствие на размеры машины и проверяем весь путь за кадр.
+        var crossingStart = WorldY - CarFront - CrossingStartAhead;
+        if (Placement.EndX is not { } endX || distance < crossingStart)
+            return x;
+
+        var crossingTime = dt;
+        if (previousDistance < crossingStart)
+            crossingTime *= (distance - crossingStart) / (distance - previousDistance);
+
+        var movement = Info.Definition.CrossingSpeed * crossingTime;
+        return endX > Placement.StartX ? Math.Min(endX, x + movement) : Math.Max(endX, x - movement);
+    }
+
+    public bool IntersectsCar(float previousX, float previousDistance, float carX, float distance,
+        float previousObstacleX, float obstacleX)
+    {
+        // Проверяем движение машины относительно препятствия за весь кадр.
         var halfWidth = (Info.Width + TrackConfig.CarWidth) / 2f;
-        var carFront = TrackConfig.ScreenHeight - TrackConfig.CarScreenY;
-        var carRear = carFront - TrackConfig.CarHeight;
+        var carRear = CarFront - TrackConfig.CarHeight;
         float entry = 0, exit = 1;
 
-        return IntersectsAxis(previousX, carX, CenterX - halfWidth, CenterX + halfWidth, ref entry, ref exit)
-            && IntersectsAxis(previousDistance, distance, WorldY - carFront, WorldY + Info.Height - carRear, ref entry, ref exit);
+        return IntersectsAxis(previousX - previousObstacleX, carX - obstacleX, -halfWidth, halfWidth, ref entry, ref exit)
+            && IntersectsAxis(previousDistance, distance, WorldY - CarFront, WorldY + Info.Height - carRear, ref entry, ref exit);
     }
 
     private static bool IntersectsAxis(float from, float to, float min, float max, ref float entry, ref float exit)
@@ -33,34 +50,39 @@ internal readonly record struct RaceObstacle(int Sprite, int CenterX, int WorldY
 
 internal static class ObstacleSpawner
 {
-    private static readonly int[] LaneCenters =
-        [TrackConfig.ForwardLaneLeftX, TrackConfig.ForwardLaneDividerX, TrackConfig.ForwardLaneRightX];
-
     public static RaceObstacle[] Generate(TrackConfig config, IReadOnlyList<ObstacleSpriteInfo> sprites, int seed)
     {
-        var count = config.ObstacleCount;
-        if (count <= 0 || sprites.Count == 0)
+        var enabled = sprites.Select((info, index) => (Info: info, Index: index))
+            .Where(sprite => sprite.Info.Definition.Count > 0)
+            .ToArray();
+        var count = enabled.Sum(sprite => sprite.Info.Definition.Count);
+        if (count == 0)
             return [];
 
         var start = TrackConfig.PieceHeight;
         var length = (config.TrackPieces - 2) * TrackConfig.PieceHeight;
-        if (length / count < sprites.Max(sprite => sprite.Height))
+        if (length / count < enabled.Max(sprite => sprite.Info.Height))
             throw new ArgumentException("На трассе недостаточно места для заданного количества препятствий.", nameof(config));
 
         var random = new Random(seed);
+        var spriteIndices = enabled
+            .SelectMany(sprite => Enumerable.Repeat(sprite.Index, sprite.Info.Definition.Count))
+            .ToArray();
+        random.Shuffle(spriteIndices);
         var obstacles = new RaceObstacle[count];
         for (var i = 0; i < count; i++)
         {
-            var sprite = random.Next(sprites.Count);
+            var sprite = spriteIndices[i];
             var info = sprites[sprite];
 
-            // По одному препятствию на отрезок с отступом от его краёв, чтобы лужи не сбивались в группы.
+            // Отступы между препятствиями оставляют место для манёвра.
             var sectionStart = start + i * length / count;
             var sectionEnd = start + (i + 1) * length / count;
             var padding = (sectionEnd - sectionStart - info.Height) / 8;
             var worldY = random.Next(sectionStart + padding, sectionEnd - info.Height - padding + 1);
-            var centerX = LaneCenters[random.Next(LaneCenters.Length)];
-            obstacles[i] = new RaceObstacle(sprite, centerX, worldY, info);
+            var placements = info.Definition.Placements;
+            var placement = placements[random.Next(placements.Count)];
+            obstacles[i] = new RaceObstacle(sprite, worldY, info, placement);
         }
         return obstacles;
     }

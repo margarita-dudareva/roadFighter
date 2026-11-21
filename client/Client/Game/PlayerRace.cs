@@ -21,12 +21,14 @@ public sealed class PlayerRace
     private const float AccelerationLockDuration = 2f;
     private const float SkidDuration = 5f;
     private const float SkidLateralSpeed = SteerSpeed * 0.5f;
+    private const float SlowdownSpeedFactor = 0.5f;
+    private const float SlowdownDuration = 3f;
 
     private readonly TrackConfig _config;
-    private IReadOnlyList<RaceObstacle> _obstacles = [];
-    private bool[] _hitObstacles = [];
+    private (float X, bool Hit)[] _obstacleStates = [];
     private float _accelerationLockSecondsRemaining;
     private float _skidSecondsRemaining;
+    private float _slowdownSecondsRemaining;
     private int _skidDirection;
 
     public PlayerRace(TrackConfig config)
@@ -43,7 +45,11 @@ public sealed class PlayerRace
     public bool Finished { get; private set; }
     /// <summary>Время заезда в секундах: от первого нажатия газа до финиша.</summary>
     public float RaceTime { get; private set; }
+    internal IReadOnlyList<RaceObstacle> Obstacles { get; private set; } = [];
+
     private bool _started;
+
+    internal float GetObstacleX(int index) => _obstacleStates[index].X;
 
     public void Reset()
     {
@@ -55,13 +61,16 @@ public sealed class PlayerRace
         _started = false;
         _accelerationLockSecondsRemaining = 0;
         _skidSecondsRemaining = 0;
+        _slowdownSecondsRemaining = 0;
         _skidDirection = 0;
-        _hitObstacles = new bool[_obstacles.Count];
+        _obstacleStates = new (float X, bool Hit)[Obstacles.Count];
+        for (var i = 0; i < Obstacles.Count; i++)
+            _obstacleStates[i].X = Obstacles[i].Placement.StartX;
     }
 
     internal void Reset(IReadOnlyList<RaceObstacle> obstacles)
     {
-        _obstacles = obstacles;
+        Obstacles = obstacles;
         Reset();
     }
 
@@ -79,12 +88,19 @@ public sealed class PlayerRace
         if (_started) RaceTime += dt;
 
         var accelerationLockTime = Math.Min(dt, _accelerationLockSecondsRemaining);
+        var slowdownTime = Math.Min(dt, _slowdownSecondsRemaining);
         if (input.Throttle)
         {
             if (input.Brake)
                 Speed = Math.Max(0, Speed - BrakeDeceleration * accelerationLockTime);
 
-            Speed += Acceleration * (dt - accelerationLockTime);
+            var limitedAccelerationTime = Math.Max(0, slowdownTime - accelerationLockTime);
+            if (limitedAccelerationTime > 0)
+            {
+                Speed = Math.Min(Speed + Acceleration * limitedAccelerationTime, MaxSpeed * SlowdownSpeedFactor);
+            }
+
+            Speed += Acceleration * (dt - accelerationLockTime - limitedAccelerationTime);
         }
         else
         {
@@ -92,6 +108,7 @@ public sealed class PlayerRace
         }
         Speed = Math.Clamp(Speed, 0, MaxSpeed);
         _accelerationLockSecondsRemaining -= accelerationLockTime;
+        _slowdownSecondsRemaining -= slowdownTime;
 
         var previousX = CarX;
         var previousDistance = Distance;
@@ -108,8 +125,7 @@ public sealed class PlayerRace
 
         Distance += Speed * dt;
 
-        if (Speed > 0)
-            CheckObstacleHits(previousX, previousDistance, input.Steer);
+        UpdateObstacles(dt, previousX, previousDistance, input.Steer);
 
         if (Distance >= _config.FinishDistance)
         {
@@ -129,22 +145,31 @@ public sealed class PlayerRace
         return steeringMovement + _skidDirection * SkidLateralSpeed * skidStrength * skidTime;
     }
 
-    private void CheckObstacleHits(float previousX, float previousDistance, int steer)
+    private void UpdateObstacles(float dt, float previousX, float previousDistance, int steer)
     {
-        for (var i = 0; i < _obstacles.Count; i++)
+        for (var i = 0; i < Obstacles.Count; i++)
         {
-            var obstacle = _obstacles[i];
-            if (_hitObstacles[i] || !obstacle.IntersectsCar(previousX, previousDistance, CarX, Distance))
+            var obstacle = Obstacles[i];
+            ref var state = ref _obstacleStates[i];
+            var previousObstacleX = state.X;
+            state.X = obstacle.AdvanceX(previousObstacleX, previousDistance, Distance, dt);
+
+            if (state.Hit || (Speed == 0 && state.X == previousObstacleX)
+                || !obstacle.IntersectsCar(previousX, previousDistance, CarX, Distance, previousObstacleX, state.X))
                 continue;
 
-            _hitObstacles[i] = true;
-            switch (obstacle.Info.Effect)
+            state.Hit = true;
+            switch (obstacle.Info.Definition.Effect)
             {
                 case ObstacleEffect.Skid:
                     Speed *= SpeedAfterSkidHit;
                     _accelerationLockSecondsRemaining = AccelerationLockDuration;
                     _skidSecondsRemaining = SkidDuration;
                     _skidDirection = steer == 0 ? Random.Shared.Next(2) * 2 - 1 : Math.Sign(steer);
+                    break;
+                case ObstacleEffect.Slowdown:
+                    Speed *= SlowdownSpeedFactor;
+                    _slowdownSecondsRemaining = SlowdownDuration;
                     break;
             }
         }
