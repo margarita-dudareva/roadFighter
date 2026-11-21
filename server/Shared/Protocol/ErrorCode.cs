@@ -42,6 +42,9 @@ public enum ErrorCode : ushort
     RoomAccessDenied = 37,
     AlreadySearching = 38,
     InvalidRoomSettings = 39,
+
+    // Чат
+    InvalidChatMessage = 40,
 }
 
 

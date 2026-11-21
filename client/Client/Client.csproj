@@ -17,10 +17,14 @@
     <!-- Картинки машин игрока из общей папки assets: lobby — для лобби и магазина, game — для самой гонки -->
     <AvaloniaResource Include="..\..\assets\categories\player\lobby\*.png" Link="Assets\Cars\lobby\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\player\game\*.png" Link="Assets\Cars\game\%(Filename)%(Extension)" />
-    <!-- Куски трассы и декор (тема suburbs) -->
+    <!-- Куски трассы, декор (вместе с грязью) и машины потока (тема suburbs) -->
     <AvaloniaResource Include="..\..\assets\categories\road\suburbs\track\*.png" Link="Assets\Road\suburbs\track\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\suburbs\objects\*.png" Link="Assets\Road\suburbs\objects\%(Filename)%(Extension)" />
+<<<<<<< HEAD
     <AvaloniaResource Include="..\..\assets\categories\road\**\objects\obstacles\*.png" Link="Assets\Road\%(RecursiveDir)%(Filename)%(Extension)" />
+=======
+    <AvaloniaResource Include="..\..\assets\categories\road\suburbs\cars\*.png" Link="Assets\Road\suburbs\cars\%(Filename)%(Extension)" />
+>>>>>>> a7ce16399bed5807de415fb73106bfdfcbdeda00
   </ItemGroup>
 
   <ItemGroup>

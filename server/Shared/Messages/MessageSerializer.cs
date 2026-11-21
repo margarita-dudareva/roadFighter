@@ -73,12 +73,17 @@ public static class MessageSerializer
             PacketType.InviteToRoom => InviteToRoomMessage.Read(ref reader),
             PacketType.RoomInvite => RoomInviteMessage.Read(ref reader),
             PacketType.KickFromRoom => KickFromRoomMessage.Read(ref reader),
+            PacketType.RoomChat => RoomChatMessage.Read(ref reader),
+            PacketType.RoomChatBroadcast => RoomChatBroadcastMessage.Read(ref reader),
 
             PacketType.StartGame => StartGameMessage.Read(ref reader),
             PacketType.GameCountdown => GameCountdownMessage.Read(ref reader),
             PacketType.RaceStarted => RaceStartedMessage.Read(ref reader),
             PacketType.FinishRace => FinishRaceMessage.Read(ref reader),
             PacketType.RaceResults => RaceResultsMessage.Read(ref reader),
+
+            PacketType.PlayerState => PlayerStateMessage.Read(ref reader),
+            PacketType.OpponentState => OpponentStateMessage.Read(ref reader),
 
             _ => throw new ProtocolException($"Неизвестный тип пакета 0x{(ushort)packet.Type:X4}."),
         };

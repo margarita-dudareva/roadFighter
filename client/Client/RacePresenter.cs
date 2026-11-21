@@ -1,0 +1,120 @@
+using RoadFighter.Client.Game;
+using RoadFighter.Client.Network;
+using RoadFighter.Shared.Messages;
+
+namespace RoadFighter.Client;
+
+/// <summary>
+/// Связывает игровое поле с сервером: показывает отсчёт и старт заезда (с seed от сервера), отправляет состояние
+/// своей машины и финиш, рисует машину соперника по его состояниям, показывает итоги и чат комнаты поверх игры.
+/// </summary>
+public sealed class RacePresenter
+{
+    private readonly ServerConnection _server;
+    private readonly GameView _game;
+    private IReadOnlyList<RoomPlayerInfo> _players = [];
+    private long _opponentId;
+
+    public RacePresenter(ServerConnection server, GameView game, RoomChat chat)
+    {
+        _server = server;
+        _game = game;
+
+        _server.MessageReceived += OnMessage;
+        _game.LocalStateReady += state =>
+            Send(new PlayerStateMessage(_server.Token, state.Distance, state.CarX, state.Speed, state.Flags));
+        _game.LocalFinished += score => Send(new FinishRaceMessage(_server.Token, score));
+        _game.CloseRequested += Close;
+        chat.MessageAdded += message => _game.AddChatLine($"{message.SenderLogin}: {message.Text}");
+        chat.NoticeShown += text => _game.AddChatLine(text);
+    }
+
+    /// <summary>Игровое поле закрыто (после итогов) — лобби стоит обновить: рекорды могли измениться.</summary>
+    public event Action? Closed;
+
+    /// <summary>Офлайн-тренировка без сервера (RF_DEMO=1).</summary>
+    public void StartOffline()
+    {
+        _game.IsVisible = true;
+        _game.StartOffline();
+    }
+
+    public void Close()
+    {
+        if (!_game.IsVisible)
+            return;
+        _game.Stop();
+        _game.IsVisible = false;
+        Closed?.Invoke();
+    }
+
+    /// <summary>Соединение потеряно: заезд прерывается без итогов.</summary>
+    public void Stop()
+    {
+        _players = [];
+        _opponentId = 0;
+        _game.Stop();
+        _game.IsVisible = false;
+    }
+
+    private void OnMessage(IMessage message)
+    {
+        switch (message)
+        {
+            case RoomStateMessage state:
+                _players = state.Players;
+                if (_game.IsRaceInProgress && _opponentId != 0 && state.Players.All(p => p.UserId != _opponentId))
+                    _game.SetOpponentLeft();
+                break;
+
+            case GameCountdownMessage countdown:
+                ShowCountdown(countdown.Seconds);
+                break;
+
+            case RaceStartedMessage started:
+                if (!_game.IsRaceInProgress)
+                    ShowCountdown(0); // отсчёт пропустили (например, он нулевой) — всё равно готовим поле
+                _game.StartRace(started.Seed);
+                break;
+
+            case OpponentStateMessage opponent when opponent.UserId == _opponentId:
+                _game.ApplyOpponent(opponent);
+                break;
+
+            case RaceResultsMessage results:
+                if (_game.IsVisible)
+                    _game.ShowResults(results.Results.Select(FormatResult).ToList());
+                break;
+
+            case RoomLeftMessage when _game.IsVisible:
+                Close();
+                break;
+        }
+    }
+
+    private void ShowCountdown(int seconds)
+    {
+        // соперник — первый другой игрок комнаты (в команде их двое)
+        var myId = _server.Session?.UserId;
+        var opponent = _players.FirstOrDefault(p => p.UserId != myId);
+        _opponentId = opponent?.UserId ?? 0;
+
+        _game.IsVisible = true;
+        _game.ShowCountdown(seconds, _server.Session?.Login ?? "Вы", opponent?.Login ?? "Соперник");
+    }
+
+    private static string FormatResult(RaceResultEntry r) =>
+        $"{r.Place}. {r.Login}   {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "не доехал")}   +{r.CoinsEarned} монет";
+
+    private async void Send(IMessage message)
+    {
+        try
+        {
+            await _server.SendAsync(message);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
+        {
+            // соединение потеряно — LobbyWindow получит Disconnected и закроет поле
+        }
+    }
+}

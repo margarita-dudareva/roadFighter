@@ -71,12 +71,17 @@ public class MessageSerializerTests
         new CancelQuickMatchMessage(Token),
         new InviteToRoomMessage(Token, "bob"),
         new RoomInviteMessage(5, "Трасса", 11, "alice"),
+        new RoomChatMessage(Token, "газуем! 🏁"),
+        new RoomChatBroadcastMessage(5, 11, "alice", "газуем! 🏁"),
 
         new StartGameMessage(Token),
         new GameCountdownMessage(5, 3),
-        new RaceStartedMessage(5, 180),
+        new RaceStartedMessage(5, 180, -123456789),
         new FinishRaceMessage(Token, 1500),
         new RaceResultsMessage(5, [new RaceResultEntry(11, "alice", 1, 1500, true, 200, 61_010), new RaceResultEntry(12, "bob", 2, 0, false, 0)]),
+
+        new PlayerStateMessage(Token, 1234.5f, 161.25f, 360f, RacerFlags.Spinning | RacerFlags.Blinking),
+        new OpponentStateMessage(12, 1234.5f, 161.25f, 0f, RacerFlags.Finished),
     ];
 
     public static TheoryData<IMessage> AllMessages() => new(Samples);

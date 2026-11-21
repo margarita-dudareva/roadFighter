@@ -10,6 +10,9 @@ public sealed partial class LobbyWindow : Window
 {
     private readonly ServerConnection _server = ServerConnection.FromEnvironment();
     private readonly LobbyPresenter _lobby;
+    private readonly RoomChat _chat;
+    private readonly RacePresenter _race;
+    private readonly bool _demo = Environment.GetEnvironmentVariable("RF_DEMO") == "1";
     private TeammateInfo? _teammate;
 
     public LobbyWindow()
@@ -20,6 +23,17 @@ public sealed partial class LobbyWindow : Window
         Closed += (_, _) => _server.Dispose();
 
         _lobby = new LobbyPresenter(_server, Rating, Friends, LobbyFriends, FriendsPopup, InvitePopup, WarningPopup);
+        _chat = new RoomChat(_server);
+        ChatPanel.Attach(_chat);
+        _race = new RacePresenter(_server, Game, _chat);
+        _race.Closed += () =>
+        {
+            GameChatInput.IsVisible = false;
+            if (_server.IsConnected)
+                _lobby.RefreshLobby(); // после заезда могли обновиться рекорды трасс
+        };
+        Game.ChatInputRequested += OpenGameChat;
+        GameChatInput.KeyDown += OnGameChatKeyDown;
 
         Login.Attach(_server);
         Register.Attach(_server);
@@ -38,10 +52,21 @@ public sealed partial class LobbyWindow : Window
         _server.Disconnected += reason =>
         {
             _lobby.Stop();
+            _race.Stop();
+            _chat.Reset();
+            GameChatInput.IsVisible = false;
             ShowLogin($"Соединение потеряно: {reason}.");
         };
 
-        PlayButton.Click += (_, _) => ShowGame(true);
+        // без сервера (RF_DEMO=1) — офлайн-тренировка на одной клавиатуре
+        PlayButton.Click += (_, _) =>
+        {
+            if (_demo)
+                _race.StartOffline();
+            else
+                _lobby.Play();
+        };
+        _lobby.SearchingChanged += searching => PlayButton.Content = searching ? "Отмена" : "Играть";
         FriendsTitle.PointerPressed += (_, _) => ShowFriends(true);
         AddTeammateButton.PointerPressed += (_, _) => FriendsPopup.IsVisible = true;
         FriendsPopup.CloseRequested += () => FriendsPopup.IsVisible = false;
@@ -54,7 +79,7 @@ public sealed partial class LobbyWindow : Window
         Friends.BackRequested += (_, _) => ShowFriends(false);
 
         // RF_DEMO=1 — посмотреть интерфейс без сервера: пропускает вход и заполняет колонки тестовыми данными.
-        if (Environment.GetEnvironmentVariable("RF_DEMO") == "1")
+        if (_demo)
         {
             Friends.SetOnlinePlayers(Enumerable.Range(1, 40).Select(i => new OnlinePlayerInfo(i, $"Player{i}", i % 7 == 0)));
             var demoFriends = Enumerable.Range(1, 30).Select(i => new FriendInfo(i, $"Friend{i}", i % 3 != 0, 0)).ToList();
@@ -112,6 +137,7 @@ public sealed partial class LobbyWindow : Window
         TeammateCrown.IsVisible = teammate?.TeammateIsHost == true;
         KickButton.IsVisible = inRoom; // хозяин удаляет напарника, приглашённый — выходит из команды
         ToolTip.SetTip(KickButton, teammate?.IAmHost == true ? "Удалить из команды" : "Выйти из команды");
+        ChatPanel.IsVisible = inRoom; // чат команды — только когда есть с кем переписываться
 
         if (teammate is not null)
         {
@@ -120,12 +146,24 @@ public sealed partial class LobbyWindow : Window
         }
     }
 
-    /// <summary>Игровое поле поверх лобби (пока — две одинаковые трассы для теста).</summary>
-    private void ShowGame(bool visible)
+    /// <summary>Enter во время заезда: строка ввода чата поверх игры (машина в это время едет без газа).</summary>
+    private void OpenGameChat()
     {
-        Game.IsVisible = visible;
-        if (visible)
-            Game.Restart();
+        GameChatInput.Text = string.Empty;
+        GameChatInput.IsVisible = true;
+        GameChatInput.Focus();
+    }
+
+    private void OnGameChatKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Escape))
+            return;
+
+        if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(GameChatInput.Text))
+            _chat.Send(GameChatInput.Text);
+        GameChatInput.IsVisible = false;
+        Game.Focus();
+        e.Handled = true;
     }
 
     private void ShowLobby()
@@ -166,13 +204,17 @@ public sealed partial class LobbyWindow : Window
     }
 
     // Esc: из регистрации — ко входу, из вкладки «Друзья» — в лобби, иначе закрыть окно (пока нет кнопки «Выход»).
+    // На игровом поле Esc обрабатывает само поле: во время заезда уйти нельзя, после итогов — назад в лобби.
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || InvitePopup.IsVisible)
             return; // на приглашение нужно ответить «да» или «нет»
 
         if (Game.IsVisible)
-            ShowGame(false);
+        {
+            if (!Game.IsRaceInProgress)
+                _race.Close();
+        }
         else if (WarningPopup.IsVisible)
             WarningPopup.IsVisible = false;
         else if (FriendsPopup.IsVisible)

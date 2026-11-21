@@ -8,7 +8,7 @@ namespace RoadFighter.Shared.Protocol;
 public static class ProtocolConstants
 {
     /// <summary>Версия протокола. Увеличивать при любом несовместимом изменении формата.</summary>
-    public const ushort Version = 3;
+    public const ushort Version = 4;
 
     public const int DefaultPort = 7777;
 
@@ -33,4 +33,7 @@ public static class ProtocolConstants
     public const int MinPlayersPerRoom = 2;
     public const int MaxPlayersPerRoom = 4;
     public const int MaxRoomNameLength = 32;
+
+    /// <summary>Максимальная длина сообщения чата комнаты в символах.</summary>
+    public const int MaxChatLength = 200;
 }
