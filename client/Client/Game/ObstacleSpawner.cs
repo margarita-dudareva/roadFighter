@@ -10,13 +10,18 @@ internal readonly record struct RaceObstacle(int Sprite, int WorldY, ObstacleSpr
 
     public float AdvanceX(float x, float previousDistance, float distance, float dt)
     {
-        var crossingStart = WorldY - CarFront - CrossingStartAhead;
-        if (Placement.EndX is not { } endX || distance < crossingStart)
+        if (Placement.EndX is not { } endX)
             return x;
 
+        var crossingStart = WorldY - CarFront - CrossingStartAhead;
         var crossingTime = dt;
-        if (previousDistance < crossingStart)
+        if (x == Placement.StartX && previousDistance < crossingStart)
+        {
+            if (distance <= crossingStart)
+                return x;
+
             crossingTime *= (distance - crossingStart) / (distance - previousDistance);
+        }
 
         var movement = Info.Definition.CrossingSpeed * crossingTime;
         return endX > Placement.StartX ? Math.Min(endX, x + movement) : Math.Max(endX, x - movement);
@@ -46,6 +51,23 @@ internal readonly record struct RaceObstacle(int Sprite, int WorldY, ObstacleSpr
         exit = Math.Min(exit, Math.Max(first, last));
         return entry < exit;
     }
+}
+
+internal sealed class ObstaclePositions(IReadOnlyList<RaceObstacle> obstacles)
+{
+    private readonly float[] _positions = new float[obstacles.Count];
+
+    public IReadOnlyList<RaceObstacle> Obstacles { get; } = obstacles;
+    public float this[int index] => _positions[index];
+
+    public void Reset()
+    {
+        for (var i = 0; i < Obstacles.Count; i++)
+            _positions[i] = Obstacles[i].Placement.StartX;
+    }
+
+    public float Advance(int index, float previousDistance, float distance, float dt) =>
+        _positions[index] = Obstacles[index].AdvanceX(_positions[index], previousDistance, distance, dt);
 }
 
 internal static class ObstacleSpawner

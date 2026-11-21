@@ -35,21 +35,9 @@ public sealed class PlayerRace : IRacerView
     /// <summary>Торможение после финиша: от максимальной скорости машина проедет ещё около 200 пикселей.</summary>
     public const float FinishBrakeDeceleration = 320f;
 
-<<<<<<< HEAD
-    private const float SpeedAfterSkidHit = 0.5f;
-    private const float AccelerationLockDuration = 2f;
-    private const float SkidDuration = 5f;
-    private const float SkidLateralSpeed = SteerSpeed * 0.5f;
     private const float SlowdownSpeedFactor = 0.5f;
     private const float SlowdownDuration = 3f;
 
-    private readonly TrackConfig _config;
-    private (float X, bool Hit)[] _obstacleStates = [];
-    private float _accelerationLockSecondsRemaining;
-    private float _skidSecondsRemaining;
-    private float _slowdownSecondsRemaining;
-    private int _skidDirection;
-=======
     // Удар о машину потока
     /// <summary>Удар носом или в корму: столько секунд машину крутит, руль и газ не работают.</summary>
     public const float SpinDuration = 0.8f;
@@ -70,7 +58,6 @@ public sealed class PlayerRace : IRacerView
     public const float BlinkDuration = 1.5f;
     /// <summary>Затухание бокового отброса, 1/с.</summary>
     public const float LateralDamping = 5f;
->>>>>>> a7ce16399bed5807de415fb73106bfdfcbdeda00
 
     // Бордюр: отброшенная машина отскакивает от края асфальта и теряет скорость
     public const float EdgeHitMinVelocity = 40f;
@@ -98,13 +85,19 @@ public sealed class PlayerRace : IRacerView
     private readonly RaceWorld _world;
     private readonly List<TrafficCar> _cars = new();
     private readonly List<MudPatch> _mud = new();
+    private readonly bool[] _hitObstacles;
+    private float _slowdownSecondsRemaining;
     private float _velX;
     private int _skidDir;
     private int _lastMudId;
 
-    public PlayerRace(RaceWorld world)
+    public PlayerRace(RaceWorld world) : this(world, []) { }
+
+    internal PlayerRace(RaceWorld world, IReadOnlyList<RaceObstacle> obstacles)
     {
         _world = world;
+        ObstaclePositions = new ObstaclePositions(obstacles);
+        _hitObstacles = new bool[obstacles.Count];
         Reset();
     }
 
@@ -114,11 +107,6 @@ public sealed class PlayerRace : IRacerView
     public bool Finished { get; private set; }
     /// <summary>Время заезда в секундах — с сигнала «старт».</summary>
     public float RaceTime { get; private set; }
-<<<<<<< HEAD
-    internal IReadOnlyList<RaceObstacle> Obstacles { get; private set; } = [];
-
-    private bool _started;
-=======
     /// <summary>Сколько раз врезались в машины.</summary>
     public int Hits { get; private set; }
     /// <summary>Очки за заезд (отправляются на сервер при финише).</summary>
@@ -135,39 +123,23 @@ public sealed class PlayerRace : IRacerView
 
     /// <summary>Мировая Y нижнего края машины: низ экрана — это Distance, машина нарисована на CarScreenY.</summary>
     public float CarBottom => Distance + TrackConfig.ScreenHeight - TrackConfig.CarScreenY - TrackConfig.CarHeight;
->>>>>>> a7ce16399bed5807de415fb73106bfdfcbdeda00
-
-    internal float GetObstacleX(int index) => _obstacleStates[index].X;
+    internal ObstaclePositions ObstaclePositions { get; }
 
     public void Reset()
     {
         Distance = TrackConfig.StartDistance;
         Speed = 0;
-        CarX = TrackConfig.ForwardLaneLeftX;
+        CarX = _world.Config.PlayerStartX;
         Finished = false;
         RaceTime = 0;
-<<<<<<< HEAD
-        _started = false;
-        _accelerationLockSecondsRemaining = 0;
-        _skidSecondsRemaining = 0;
         _slowdownSecondsRemaining = 0;
-        _skidDirection = 0;
-        _obstacleStates = new (float X, bool Hit)[Obstacles.Count];
-        for (var i = 0; i < Obstacles.Count; i++)
-            _obstacleStates[i].X = Obstacles[i].Placement.StartX;
-    }
-
-    internal void Reset(IReadOnlyList<RaceObstacle> obstacles)
-    {
-        Obstacles = obstacles;
-        Reset();
-=======
+        ObstaclePositions.Reset();
+        Array.Clear(_hitObstacles);
         Hits = 0;
         SpinTime = SkidTime = BlinkTime = 0;
         _velX = 0;
         _skidDir = 0;
         _lastMudId = -1;
->>>>>>> a7ce16399bed5807de415fb73106bfdfcbdeda00
     }
 
     /// <param name="dt">Шаг кадра, с.</param>
@@ -191,58 +163,26 @@ public sealed class PlayerRace : IRacerView
         var spinning = SpinTime > 0;
         var skidding = SkidTime > 0;
 
-<<<<<<< HEAD
-        var accelerationLockTime = Math.Min(dt, _accelerationLockSecondsRemaining);
         var slowdownTime = Math.Min(dt, _slowdownSecondsRemaining);
-        if (input.Throttle)
+        if (input.Throttle && !spinning)
         {
-            if (input.Brake)
-                Speed = Math.Max(0, Speed - BrakeDeceleration * accelerationLockTime);
+            if (slowdownTime > 0)
+                Speed = Math.Min(Speed + Acceleration * slowdownTime, MaxSpeed * SlowdownSpeedFactor);
 
-            var limitedAccelerationTime = Math.Max(0, slowdownTime - accelerationLockTime);
-            if (limitedAccelerationTime > 0)
-            {
-                Speed = Math.Min(Speed + Acceleration * limitedAccelerationTime, MaxSpeed * SlowdownSpeedFactor);
-            }
-
-            Speed += Acceleration * (dt - accelerationLockTime - limitedAccelerationTime);
+            Speed += Acceleration * (dt - slowdownTime);
         }
         else
         {
             Speed -= (input.Brake ? BrakeDeceleration : CoastDeceleration) * dt;
         }
-        Speed = Math.Clamp(Speed, 0, MaxSpeed);
-        _accelerationLockSecondsRemaining -= accelerationLockTime;
-        _slowdownSecondsRemaining -= slowdownTime;
-
-        var previousX = CarX;
-        var previousDistance = Distance;
-        var skidTime = Math.Min(dt, _skidSecondsRemaining);
-        var lateralMovement = GetLateralMovement(dt, input.Steer, skidTime);
-        _skidSecondsRemaining -= skidTime;
-        // Руление и снос ограничены краями асфальта.
-        if (Speed > 0)
-        {
-            var half = TrackConfig.CarWidth / 2f;
-            CarX = Math.Clamp(CarX + lateralMovement,
-                TrackConfig.AsphaltLeft + half, TrackConfig.AsphaltRight - half);
-        }
-
-        Distance += Speed * dt;
-
-        UpdateObstacles(dt, previousX, previousDistance, input.Steer);
-
-        if (Distance >= _config.FinishDistance)
-=======
-        if (input.Throttle && !spinning) Speed += Acceleration * dt;
-        else if (input.Brake) Speed -= BrakeDeceleration * dt;
-        else Speed -= CoastDeceleration * dt;
         if (spinning) Speed -= SpinDeceleration * dt;
         if (skidding && Speed > MaxSpeed * SkidMaxSpeedFactor)
             Speed = Math.Max(MaxSpeed * SkidMaxSpeedFactor, Speed - BrakeDeceleration * dt);
         Speed = Math.Clamp(Speed, 0, MaxSpeed);
+        _slowdownSecondsRemaining -= slowdownTime;
 
-        // рулить можно только в движении; пока крутит — руль не работает, на грязи — работает хуже и сносит
+        var previousX = CarX;
+        var previousDistance = Distance;
         var steer = 0f;
         if (Speed > 0 && !spinning)
             steer = input.Steer * SteerSpeed * (skidding ? SkidSteerFactor : 1f);
@@ -252,11 +192,11 @@ public sealed class PlayerRace : IRacerView
 
         Distance += Speed * dt;
 
+        UpdateObstacles(dt, previousX, previousDistance);
         HitTraffic(time);
         HitMud();
 
         if (Distance >= _world.Config.FinishDistance)
->>>>>>> a7ce16399bed5807de415fb73106bfdfcbdeda00
         {
             Finished = true; // время заезда зафиксировано, машина докатывается сама
             Console.WriteLine($"[Race] Игрок финишировал: {RaceTime:F2} c, ударов: {Hits}");
@@ -270,7 +210,7 @@ public sealed class PlayerRace : IRacerView
         _velX *= MathF.Exp(-LateralDamping * dt);
 
         var half = TrackConfig.CarWidth / 2f;
-        float min = TrackConfig.AsphaltLeft + half, max = TrackConfig.AsphaltRight - half;
+        float min = _world.Config.RoadLeft + half, max = _world.Config.RoadRight - half;
         if (CarX >= min && CarX <= max)
             return;
 
@@ -368,44 +308,21 @@ public sealed class PlayerRace : IRacerView
         }
     }
 
-    private float GetLateralMovement(float dt, int steer, float skidTime)
+    private void UpdateObstacles(float dt, float previousX, float previousDistance)
     {
-        var steeringMovement = steer * SteerSpeed * dt;
-        if (skidTime <= 0)
-            return steeringMovement;
-
-        // Снос добавляется к рулению и постепенно затухает.
-        var skidStrength = (_skidSecondsRemaining - skidTime / 2f) / SkidDuration;
-        return steeringMovement + _skidDirection * SkidLateralSpeed * skidStrength * skidTime;
-    }
-
-    private void UpdateObstacles(float dt, float previousX, float previousDistance, int steer)
-    {
-        for (var i = 0; i < Obstacles.Count; i++)
+        for (var i = 0; i < ObstaclePositions.Obstacles.Count; i++)
         {
-            var obstacle = Obstacles[i];
-            ref var state = ref _obstacleStates[i];
-            var previousObstacleX = state.X;
-            state.X = obstacle.AdvanceX(previousObstacleX, previousDistance, Distance, dt);
+            var obstacle = ObstaclePositions.Obstacles[i];
+            var previousObstacleX = ObstaclePositions[i];
+            var obstacleX = ObstaclePositions.Advance(i, previousDistance, Distance, dt);
 
-            if (state.Hit || (Speed == 0 && state.X == previousObstacleX)
-                || !obstacle.IntersectsCar(previousX, previousDistance, CarX, Distance, previousObstacleX, state.X))
+            if (_hitObstacles[i] || (Speed == 0 && obstacleX == previousObstacleX)
+                || !obstacle.IntersectsCar(previousX, previousDistance, CarX, Distance, previousObstacleX, obstacleX))
                 continue;
 
-            state.Hit = true;
-            switch (obstacle.Info.Definition.Effect)
-            {
-                case ObstacleEffect.Skid:
-                    Speed *= SpeedAfterSkidHit;
-                    _accelerationLockSecondsRemaining = AccelerationLockDuration;
-                    _skidSecondsRemaining = SkidDuration;
-                    _skidDirection = steer == 0 ? Random.Shared.Next(2) * 2 - 1 : Math.Sign(steer);
-                    break;
-                case ObstacleEffect.Slowdown:
-                    Speed *= SlowdownSpeedFactor;
-                    _slowdownSecondsRemaining = SlowdownDuration;
-                    break;
-            }
+            _hitObstacles[i] = true;
+            Speed *= SlowdownSpeedFactor;
+            _slowdownSecondsRemaining = SlowdownDuration;
         }
     }
 }
@@ -420,6 +337,7 @@ public sealed class RemoteRacer : IRacerView
     private const float SnapDistance = 200f;
     private const float Smoothing = 12f;
 
+    private int _startX = TrackConfig.ForwardLaneLeftX;
     private float _targetDistance;
     private float _targetX;
 
@@ -431,14 +349,23 @@ public sealed class RemoteRacer : IRacerView
     public RacerFlags Flags { get; private set; }
     /// <summary>Пришло ли хоть одно состояние соперника.</summary>
     public bool HasState { get; private set; }
+    internal ObstaclePositions ObstaclePositions { get; private set; } = new([]);
 
     public void Reset()
     {
         Distance = _targetDistance = TrackConfig.StartDistance;
-        CarX = _targetX = TrackConfig.ForwardLaneLeftX;
+        CarX = _targetX = _startX;
         Speed = 0;
         Flags = RacerFlags.None;
         HasState = false;
+        ObstaclePositions.Reset();
+    }
+
+    internal void Reset(IReadOnlyList<RaceObstacle> obstacles, int startX)
+    {
+        _startX = startX;
+        ObstaclePositions = new ObstaclePositions(obstacles);
+        Reset();
     }
 
     public void Apply(float distance, float carX, float speed, RacerFlags flags)
@@ -457,9 +384,12 @@ public sealed class RemoteRacer : IRacerView
 
     public void Update(float dt)
     {
+        var previousDistance = Distance;
         _targetDistance += Speed * dt;
         var k = 1 - MathF.Exp(-Smoothing * dt);
         Distance += (_targetDistance - Distance) * k;
         CarX += (_targetX - CarX) * k;
+        for (var i = 0; i < ObstaclePositions.Obstacles.Count; i++)
+            ObstaclePositions.Advance(i, previousDistance, Distance, dt);
     }
 }

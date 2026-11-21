@@ -13,6 +13,7 @@ public sealed partial class LobbyWindow : Window
     private readonly RoomChat _chat;
     private readonly RacePresenter _race;
     private readonly bool _demo = Environment.GetEnvironmentVariable("RF_DEMO") == "1";
+    private readonly string? _betaUser = BetaMode.TryGetUser();
     private TeammateInfo? _teammate;
 
     public LobbyWindow()
@@ -58,11 +59,27 @@ public sealed partial class LobbyWindow : Window
             ShowLogin($"Соединение потеряно: {reason}.");
         };
 
+        TrackPreviewButton.Click += (_, _) =>
+        {
+            LobbyView.IsEnabled = false;
+            TrackPicker.Open(_lobby.SelectedTrack);
+        };
+        TrackPicker.CloseRequested += CloseTrackPicker;
+        TrackPicker.TrackSelected += track =>
+        {
+            _lobby.SelectTrack(track);
+            CloseTrackPicker();
+        };
+        _lobby.TrackSelectionChanged += UpdateTrackPreview;
+        UpdateTrackPreview();
+
         // без сервера (RF_DEMO=1) — офлайн-тренировка на одной клавиатуре
         PlayButton.Click += (_, _) =>
         {
             if (_demo)
-                _race.StartOffline();
+                _race.StartOffline(_lobby.SelectedTrack);
+            else if (_betaUser is not null && _teammate is null)
+                _race.StartOffline(_lobby.SelectedTrack, solo: true);
             else
                 _lobby.Play();
         };
@@ -90,10 +107,28 @@ public sealed partial class LobbyWindow : Window
             PlayerName.Text = "Demo";
             ShowLobby();
         }
-        else if (BetaMode.TryGetUser() is { } betaUser)
+        else if (_betaUser is { } betaUser)
         {
             Opened += async (_, _) => await SignInAsBetaUserAsync(betaUser);
         }
+    }
+
+    private void UpdateTrackPreview()
+    {
+        var track = _lobby.SelectedTrack;
+        TrackPreviewImage.Source = TrackPicker.PreviewFor(track);
+        TrackPreviewTitle.Text = Tracks.Name(track);
+        TrackPreviewButton.IsEnabled = _lobby.CanSelectTrack;
+        ToolTip.SetTip(TrackPreviewButton, _lobby.CanSelectTrack ? "Выбрать трассу" : "Трасса текущего заезда");
+        if (!_lobby.CanSelectTrack && TrackPicker.IsVisible)
+            CloseTrackPicker();
+    }
+
+    private void CloseTrackPicker()
+    {
+        TrackPicker.IsVisible = false;
+        LobbyView.IsEnabled = true;
+        TrackPreviewButton.Focus();
     }
 
     private void OnLoggedIn()
@@ -177,6 +212,8 @@ public sealed partial class LobbyWindow : Window
 
     private void ShowLogin(string? message = null)
     {
+        if (TrackPicker.IsVisible)
+            CloseTrackPicker();
         FriendsPopup.IsVisible = false;
         LobbyView.IsVisible = false;
         Friends.IsVisible = false;
@@ -217,6 +254,8 @@ public sealed partial class LobbyWindow : Window
         }
         else if (WarningPopup.IsVisible)
             WarningPopup.IsVisible = false;
+        else if (TrackPicker.IsVisible)
+            CloseTrackPicker();
         else if (FriendsPopup.IsVisible)
             FriendsPopup.IsVisible = false;
         else if (Register.IsVisible)

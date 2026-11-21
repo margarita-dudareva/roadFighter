@@ -44,7 +44,7 @@ public sealed class MudSpawner
         MudPatch? mud = null;
         if (rng.NextDouble() < TrackConfig.MudChance)
         {
-            var x = rng.Next(TrackConfig.AsphaltLeft + 2, TrackConfig.AsphaltRight - _width - 2 + 1);
+            var x = rng.Next(_config.RoadLeft + 2, _config.RoadRight - _width - 2 + 1);
             var y = piece * TrackConfig.PieceHeight + rng.Next(TrackConfig.PieceHeight - _height);
             mud = new MudPatch(piece, x, y, _width, _height);
         }

@@ -1,5 +1,7 @@
 namespace RoadFighter.Client.Game;
 
+public readonly record struct TrafficTexture(string File, bool FacesUp, int Height = TrackConfig.TrafficHeight);
+
 /// <summary>
 /// Настройки трассы: размеры виртуального экрана, геометрия кусков и имена текстур.
 /// Все числа здесь — в пикселях виртуального разрешения (640×360, у каждого игрока половина 320×360).
@@ -91,25 +93,39 @@ public sealed class TrackConfig
     /// <summary>Хитбокс меньше картинки на столько пикселей с каждой стороны — касание краешком прощается.</summary>
     public const int HitboxInset = 2;
 
+    public int RoadLeft { get; init; } = AsphaltLeft;
+    public int RoadRight { get; init; } = AsphaltRight;
+    public int PlayerStartX { get; init; } = ForwardLaneLeftX;
+    public int LeftAccidentX { get; init; } = OncomingLaneDividerX;
+    public int FinishStripeY { get; init; } = FinishLineY;
+    public (float Left, float Right)? EndTileRoadEdges { get; init; }
+    public IReadOnlyList<TrafficLane>? Lanes { get; init; }
+
     // Ресурсы: avares://RoadFighter.Client/Assets/Road/{Theme}/track/{name}
     public string Theme { get; init; } = "suburbs";
     public string StartTexture { get; init; } = "start.png";
     public string TrackTexture { get; init; } = "track.png";
     public string FinishTexture { get; init; } = "finish.png";
 
-    /// <summary>Файлы декора в assets/.../{Theme}/objects. Тип определяется по началу имени: house / tree / bush.</summary>
-    public string[] DecorTextures { get; init; } =
-        { "house1.png", "house2.png", "tree1.png", "tree2.png", "bush.png", "bush2.png", "bush4.png" };
+    /// <summary>Файлы декора в assets/.../{Theme}/objects, их тип и высота на экране.</summary>
+    public (string File, DecorKind Kind, int Height)[] DecorTextures { get; init; } =
+    [
+        ("house1.png", DecorKind.House, HouseHeight), ("house2.png", DecorKind.House, HouseHeight),
+        ("tree1.png", DecorKind.Tree, TreeHeight), ("tree2.png", DecorKind.Tree, TreeHeight),
+        ("bush.png", DecorKind.Bush, BushHeight), ("bush2.png", DecorKind.Bush, BushHeight),
+        ("bush4.png", DecorKind.Bush, BushHeight)
+    ];
 
     /// <summary>
     /// Машины потока в assets/.../{Theme}/cars и куда они смотрят на картинке: true — носом вверх.
     /// Картинку, смотрящую не туда, куда едет машина, разворачиваем при загрузке.
     /// </summary>
-    public (string File, bool FacesUp)[] TrafficTextures { get; init; } =
-        { ("bolide.png", true), ("geely.png", true), ("reno.png", true), ("matiz.png", false) };
+    public TrafficTexture[] TrafficTextures { get; init; } =
+        [new("lada.png", true), new("geely.png", true), new("reno.png", true), new("matiz.png", false)];
 
-    /// <summary>Картинка лужи грязи в assets/.../{Theme}/objects.</summary>
-    public string MudTexture { get; init; } = "71b42483-383e-4e07-a0cf-e200fe2719f2.png";
+    /// <summary>Путь к спрайту лужи относительно папки objects выбранной темы.</summary>
+    public string MudTexture { get; init; } = "obstacles/puddle_of_oil.png";
+    public string? MudTheme { get; init; }
 
     /// <summary>Спрайт машины игрока (assets/categories/player/game) нарисован носом вниз — при загрузке разворачиваем.</summary>
     public bool PlayerSpriteFacesUp { get; init; } = false;
@@ -117,22 +133,17 @@ public sealed class TrackConfig
     /// <summary>Сколько кусков в трассе: 0 = start, 1..N-2 = track, N-1 = finish.</summary>
     public int TrackPieces { get; init; } = 30;
 
-<<<<<<< HEAD
-    public int OilPuddleCount { get; init; } = 5;
     public int AccidentCount { get; init; } = 2;
     public int PedestrianCount { get; init; } = 3;
 
-    /// <summary>Seed трассы (для детерминированной расстановки декора).</summary>
-=======
     /// <summary>
     /// Seed заезда — приходит от сервера в RaceStarted, один на всех игроков комнаты. Из него детерминированно
     /// строятся декор, поток машин и грязь, поэтому у обоих игроков трасса одинаковая.
     /// </summary>
->>>>>>> a7ce16399bed5807de415fb73106bfdfcbdeda00
     public int Seed { get; init; } = 12345;
 
     /// <summary>distance, при котором машина целиком (задний край) проехала финишную линию в последнем куске.</summary>
-    public float FinishDistance => TrackPieces * PieceHeight - FinishLineY - ScreenHeight + CarScreenY + CarHeight;
+    public float FinishDistance => TrackPieces * PieceHeight - FinishStripeY - ScreenHeight + CarScreenY + CarHeight;
 
     public string TextureFor(int piece)
     {

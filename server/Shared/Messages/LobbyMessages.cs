@@ -121,6 +121,21 @@ public sealed record CancelQuickMatchMessage(string Token) : IAuthenticatedReque
     public static CancelQuickMatchMessage Read(ref PayloadReader reader) => new(reader.ReadString());
 }
 
+/// <summary>C→S. Хозяин выбирает трассу для следующего заезда. Ответ — обновлённый RoomState.</summary>
+public sealed record SetRoomTrackMessage(string Token, Track Track) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.SetRoomTrack;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteByte((byte)Track);
+    }
+
+    public static SetRoomTrackMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadString(), (Track)reader.ReadByte());
+}
+
 /// <summary>C→S. Пригласить друга (он должен быть онлайн) в свою текущую комнату.</summary>
 public sealed record InviteToRoomMessage(string Token, string FriendLogin) : IAuthenticatedRequest
 {

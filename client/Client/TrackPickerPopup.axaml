@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.TrackPickerPopup">
+  <Grid>
+    <Border x:Name="Backdrop" Background="#66000000" />
+    <Border Width="1290" Height="980" Background="#DDEBD5" BorderBrush="#21291D" BorderThickness="2"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Grid>
+        <Grid x:Name="Cards" RowDefinitions="*,*,*" ColumnDefinitions="*,*" Margin="36,36,36,22" />
+        <Button x:Name="CloseButton" Content="×" Width="46" Height="46" FontSize="32"
+                Background="Transparent" Foreground="Black" Padding="0" Cursor="Hand"
+                AutomationProperties.Name="Закрыть выбор трассы"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,14,0" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

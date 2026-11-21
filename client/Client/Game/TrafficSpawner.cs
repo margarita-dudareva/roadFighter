@@ -32,6 +32,7 @@ public sealed class TrafficSpawner
     private readonly record struct Spawn(int Id, int Sprite, int StartY);
 
     private readonly TrackConfig _config;
+    private readonly IReadOnlyList<TrafficLane> _lanes;
     private readonly TrafficSpriteInfo[] _sprites;
     private readonly int _maxHeight;
     private readonly Dictionary<(int Lane, int Piece), Spawn[]> _cache = new();
@@ -39,6 +40,7 @@ public sealed class TrafficSpawner
     public TrafficSpawner(TrackConfig config, TrafficSpriteInfo[] sprites)
     {
         _config = config;
+        _lanes = config.Lanes ?? Lanes;
         _sprites = sprites;
         _maxHeight = sprites.Length == 0 ? 0 : sprites.Max(s => s.Height);
     }
@@ -50,9 +52,9 @@ public sealed class TrafficSpawner
         if (_sprites.Length == 0)
             return;
 
-        for (var lane = 0; lane < Lanes.Length; lane++)
+        for (var lane = 0; lane < _lanes.Count; lane++)
         {
-            var info = Lanes[lane];
+            var info = _lanes[lane];
             var shift = info.Speed * time;
             // машина попадает в [fromY, toY], если её низ в [fromY - высота, toY]; в момент старта он был на shift ниже
             var firstPiece = Math.Max(info.FirstPiece, (int)Math.Floor((fromY - _maxHeight - shift) / TrackConfig.PieceHeight));
@@ -89,13 +91,13 @@ public sealed class TrafficSpawner
         var spawns = new List<Spawn>(TrackConfig.TrafficSlotsPerPiece);
         for (var slot = 0; slot < TrackConfig.TrafficSlotsPerPiece; slot++)
         {
-            if (rng.NextDouble() >= Lanes[lane].Chance)
+            if (rng.NextDouble() >= _lanes[lane].Chance)
                 continue;
 
             var sprite = rng.Next(_sprites.Length);
             var free = Math.Max(0, slotHeight - 2 * TrackConfig.TrafficSlotMargin - _sprites[sprite].Height);
             var y = piece * TrackConfig.PieceHeight + slot * slotHeight + TrackConfig.TrafficSlotMargin + rng.Next(free + 1);
-            var id = (piece * Lanes.Length + lane) * TrackConfig.TrafficSlotsPerPiece + slot;
+            var id = (piece * _lanes.Count + lane) * TrackConfig.TrafficSlotsPerPiece + slot;
             spawns.Add(new Spawn(id, sprite, y));
         }
 

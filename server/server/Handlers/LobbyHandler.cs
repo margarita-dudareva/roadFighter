@@ -57,6 +57,12 @@ internal sealed class LobbyHandler(GameManager games)
         SendIfError(session, room is null ? NotInRoom() : room.StartCountdown(user.UserId));
     }
 
+    public void HandleSetRoomTrack(ClientSession session, AuthenticatedUser user, SetRoomTrackMessage message)
+    {
+        var room = games.GetRoomOf(user.UserId);
+        SendIfError(session, room is null ? NotInRoom() : room.SetTrack(user.UserId, message.Track));
+    }
+
     public void HandleFinishRace(ClientSession session, AuthenticatedUser user, FinishRaceMessage message)
     {
         var room = games.GetRoomOf(user.UserId);

@@ -75,6 +75,7 @@ public static class MessageSerializer
             PacketType.KickFromRoom => KickFromRoomMessage.Read(ref reader),
             PacketType.RoomChat => RoomChatMessage.Read(ref reader),
             PacketType.RoomChatBroadcast => RoomChatBroadcastMessage.Read(ref reader),
+            PacketType.SetRoomTrack => SetRoomTrackMessage.Read(ref reader),
 
             PacketType.StartGame => StartGameMessage.Read(ref reader),
             PacketType.GameCountdown => GameCountdownMessage.Read(ref reader),

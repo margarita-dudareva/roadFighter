@@ -63,7 +63,7 @@ internal sealed class GameSession : IAsyncDisposable
 
     public bool IsPrivate { get; }
 
-    public Track Track { get; }
+    public Track Track { get; private set; }
 
     /// <summary>Сколько тиков отработал игровой цикл (видно, что комната «живёт»).</summary>
     public long Ticks => Interlocked.Read(ref _ticks);
@@ -171,6 +171,23 @@ internal sealed class GameSession : IAsyncDisposable
         lock (_sync)
         {
             _invited.Add(userId);
+        }
+    }
+
+    public OperationError? SetTrack(long requestedBy, Track track)
+    {
+        lock (_sync)
+        {
+            if (requestedBy != _hostUserId)
+                return new OperationError(ErrorCode.NotRoomHost, "Трассу выбирает хозяин комнаты.");
+            if (_status != RoomStatus.Waiting || _recordingResults)
+                return new OperationError(ErrorCode.InvalidRoomState, "Трассу можно сменить до начала заезда.");
+            if (!Tracks.IsValid(track))
+                return new OperationError(ErrorCode.InvalidRoomSettings, "Трасса от 1 до 6.");
+
+            Track = track;
+            BroadcastStateLocked();
+            return null;
         }
     }
 

@@ -17,8 +17,8 @@ internal sealed class ObstacleRenderer
         for (var i = 0; i < definitions.Count; i++)
         {
             var definition = definitions[i];
-            var uri = new Uri($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/obstacles/{definition.Texture}");
-            var bitmap = TrackSpriteLoader.Load(uri, definition.Height);
+            var uri = $"avares://RoadFighter.Client/Assets/Road/{definition.TexturePath}";
+            var bitmap = SpriteLoader.LoadCropped(uri, definition.Height);
             _bitmaps[i] = bitmap;
             sprites[i] = new ObstacleSpriteInfo(bitmap.PixelSize.Width, bitmap.PixelSize.Height, definition);
         }
@@ -27,16 +27,16 @@ internal sealed class ObstacleRenderer
 
     public IReadOnlyList<ObstacleSpriteInfo> Sprites { get; }
 
-    public void Draw(DrawingContext context, int offsetX, PlayerRace player)
+    public void Draw(DrawingContext context, int offsetX, float distance, ObstaclePositions positions)
     {
-        for (var i = 0; i < player.Obstacles.Count; i++)
+        for (var i = 0; i < positions.Obstacles.Count; i++)
         {
-            var obstacle = player.Obstacles[i];
-            var screenY = MathF.Floor(TrackConfig.ScreenHeight + player.Distance - obstacle.WorldY - obstacle.Info.Height);
+            var obstacle = positions.Obstacles[i];
+            var screenY = MathF.Floor(TrackConfig.ScreenHeight + distance - obstacle.WorldY - obstacle.Info.Height);
             if (screenY >= TrackConfig.ScreenHeight || screenY + obstacle.Info.Height <= 0)
                 continue;
 
-            var obstacleX = player.GetObstacleX(i);
+            var obstacleX = positions[i];
             if (obstacleX == obstacle.Placement.EndX)
                 continue;
 

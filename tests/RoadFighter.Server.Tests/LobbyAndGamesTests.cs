@@ -56,6 +56,55 @@ public class LobbyAndGamesTests
     }
 
     [Fact]
+    public async Task QuickMatch_PairsPlayersWhoChoseTheSameTrack()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        using var carol = await TestClient.ConnectAndRegisterAsync(server, "Carol");
+
+        await alice.SendAsync(new QuickMatchMessage(alice.Token, Track.Forest));
+        Assert.Equal(PacketType.QuickMatch, (await alice.ExpectAsync<AckMessage>()).RequestType);
+        await bob.SendAsync(new QuickMatchMessage(bob.Token, Track.Suburbs));
+        Assert.Equal(PacketType.QuickMatch, (await bob.ExpectAsync<AckMessage>()).RequestType);
+
+        await carol.SendAsync(new QuickMatchMessage(carol.Token, Track.Forest));
+        var room = await carol.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
+        Assert.Equal(Track.Forest, room.Room.Track);
+        Assert.Equal(["Alice", "Carol"], room.Players.Select(p => p.Login).Order());
+    }
+
+    [Fact]
+    public async Task SetRoomTrack_OnlyHostCanChangeTrackBeforeStart()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        await PutIntoOneRoomAsync(alice, bob);
+
+        await bob.SendAsync(new SetRoomTrackMessage(bob.Token, Track.Forest));
+        Assert.Equal(ErrorCode.NotRoomHost, (await bob.WaitForAsync<ErrorMessage>()).Code);
+
+        var timestamp = 0L;
+        foreach (var track in new[] { Track.Forest, Track.Suburbs })
+        {
+            await alice.SendAsync(new SetRoomTrackMessage(alice.Token, track));
+            foreach (var client in new[] { alice, bob })
+            {
+                var state = await client.WaitForAsync<RoomStateMessage>(s => s.Room.Track == track);
+                Assert.Equal(2, state.Players.Count);
+                await client.SendAsync(new PingMessage(++timestamp));
+                await client.WaitForAsync<PongMessage>(p => p.Timestamp == timestamp);
+            }
+        }
+
+        await alice.SendAsync(new StartGameMessage(alice.Token));
+        await alice.WaitForAsync<GameCountdownMessage>();
+        await alice.SendAsync(new SetRoomTrackMessage(alice.Token, Track.Forest));
+        Assert.Equal(ErrorCode.InvalidRoomState, (await alice.WaitForAsync<ErrorMessage>()).Code);
+    }
+
+    [Fact]
     public async Task QuickMatch_CanBeCancelled()
     {
         await using var server = await TestServer.StartAsync();

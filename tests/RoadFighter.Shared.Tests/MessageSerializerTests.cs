@@ -62,6 +62,7 @@ public class MessageSerializerTests
         new RoomListMessage([Room, Room with { RoomId = 6, IsPrivate = false }]),
         new CreateRoomMessage(Token, "Трасса", 4, true, Track.Mountain),
         new QuickMatchMessage(Token, Track.Bridge),
+        new SetRoomTrackMessage(Token, Track.Forest),
         new KickFromRoomMessage(Token, 12),
         new JoinRoomMessage(Token, 5),
         new LeaveRoomMessage(Token),

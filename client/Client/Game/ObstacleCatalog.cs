@@ -1,15 +1,9 @@
 namespace RoadFighter.Client.Game;
 
-internal enum ObstacleEffect
-{
-    Skid,
-    Slowdown
-}
-
 internal readonly record struct ObstaclePlacement(int StartX, int? EndX = null);
 
 internal sealed record ObstacleDefinition(
-    string Texture, int Height, ObstacleEffect Effect, int Count,
+    string TexturePath, int Height, int Count,
     IReadOnlyList<ObstaclePlacement> Placements, float CrossingSpeed = 0);
 
 internal static class ObstacleCatalog
@@ -18,14 +12,17 @@ internal static class ObstacleCatalog
     {
         "suburbs" =>
         [
-            new("puddle_of_oil.png", 22, ObstacleEffect.Skid, config.OilPuddleCount,
-                [new(TrackConfig.ForwardLaneLeftX), new(TrackConfig.ForwardLaneDividerX), new(TrackConfig.ForwardLaneRightX)]),
-            new("accident.png", 62, ObstacleEffect.Slowdown, config.AccidentCount,
-                [new(TrackConfig.OncomingLaneDividerX), new(TrackConfig.AsphaltRight)]),
-            new("human.png", 18, ObstacleEffect.Slowdown, config.PedestrianCount,
-                [new(TrackConfig.LeftShoulderX, TrackConfig.RightShoulderX),
-                 new(TrackConfig.RightShoulderX, TrackConfig.LeftShoulderX)],
+            new("suburbs/objects/obstacles/accident.png", 62, config.AccidentCount,
+                [new(config.LeftAccidentX), new(config.RoadRight)]),
+            new("suburbs/objects/obstacles/human.png", 18, config.PedestrianCount,
+                [new(config.RoadLeft - 9, config.RoadRight + 9),
+                 new(config.RoadRight + 9, config.RoadLeft - 9)],
                 CrossingSpeed: 77f)
+        ],
+        "forest" =>
+        [
+            // Часть увеличенного спрайта заходит на обочину, на дороге занята половина правой полосы.
+            new("forest/cars/loggingtruck.png", 94, 5, [new(config.RoadRight - 6)])
         ],
         _ => []
     };

@@ -156,6 +156,9 @@ internal sealed class MessageRouter(
             case RoomChatMessage chat:
                 lobby.HandleRoomChat(session, user, chat);
                 break;
+            case SetRoomTrackMessage track:
+                lobby.HandleSetRoomTrack(session, user, track);
+                break;
             case QuickMatchMessage quick:
                 lobby.HandleQuickMatch(session, user, quick);
                 break;

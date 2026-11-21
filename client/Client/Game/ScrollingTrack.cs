@@ -7,10 +7,14 @@ namespace RoadFighter.Client.Game;
 
 /// <summary>
 /// Рисует дорогу из кусков по distance игрока — без списков и удаления объектов.
-/// Куски: 0 = start, 1..N-2 = track, N-1 = finish; рисуются три куска, начиная с first.
+/// Куски: 0 = start, 1..N-2 = track, N-1 = finish; рисуются видимые куски.
 /// </summary>
 public sealed class ScrollingTrack
 {
+    private const float SofteningStartSpeed = PlayerRace.MaxSpeed * 0.7f;
+    private const float SofteningOffset = 2f;
+    private const double MaxSideOpacity = 0.2;
+
     private readonly TrackConfig _config;
     private readonly Dictionary<string, Bitmap> _textures = new();
 
@@ -22,12 +26,28 @@ public sealed class ScrollingTrack
     }
 
     /// <summary>Рисует половину экрана: offsetX — 0 или 320, distance — игрока этой половины.</summary>
-    public void Draw(DrawingContext context, int offsetX, float distance)
+    public void Draw(DrawingContext context, int offsetX, float distance, float speed = 0)
+    {
+        DrawPieces(context, offsetX, distance);
+
+        var strength = Math.Clamp((speed - SofteningStartSpeed) / (PlayerRace.MaxSpeed - SofteningStartSpeed), 0f, 1f);
+        if (strength <= 0f)
+            return;
+
+        // Равный вклад двух соседних смещений смягчает движение вдоль трассы.
+        var sideOpacity = strength * MaxSideOpacity;
+        using (context.PushOpacity(sideOpacity / (1 - sideOpacity)))
+            DrawPieces(context, offsetX, distance - SofteningOffset);
+        using (context.PushOpacity(sideOpacity))
+            DrawPieces(context, offsetX, distance + SofteningOffset);
+    }
+
+    private void DrawPieces(DrawingContext context, int offsetX, float distance)
     {
         var first = (int)Math.Floor(distance / TrackConfig.PieceHeight);
         var offset = distance - first * TrackConfig.PieceHeight; // на сколько первый кусок сдвинут вниз
 
-        for (var k = 0; k < 3; k++)
+        for (var k = 0; k < 2; k++)
         {
             var piece = first + k;
             if (piece < 0)
@@ -47,9 +67,18 @@ public sealed class ScrollingTrack
     /// </summary>
     private Bitmap LoadPiece(string name, bool alignToStartRoad)
     {
-        var uri = new Uri($"avares://RoadFighter.Client/Assets/Road/{_config.Theme}/track/{name}");
+        var uri = TrackProfiles.TextureUri(_config, name);
         var source = new Bitmap(AssetLoader.Open(uri));
         var target = new PixelSize(TrackConfig.PieceWidth, TrackConfig.PieceHeight);
+        if (name != _config.TrackTexture && _config.EndTileRoadEdges is { } edges)
+        {
+            using (source)
+            {
+                var scale = (_config.RoadRight - _config.RoadLeft) / (edges.Right - edges.Left);
+                var x = _config.RoadLeft - edges.Left * scale;
+                return ResizePiece(source, target, new Rect(x, 0, source.PixelSize.Width * scale, target.Height));
+            }
+        }
         if (alignToStartRoad)
             return AlignFinish(source, target);
         if (source.PixelSize == target)
@@ -79,11 +108,16 @@ public sealed class ScrollingTrack
         var ky = target.Height / srcH;
         var dest = new Rect(dx * k, dy * ky, srcW * scale * k, srcH * scale * ky);
 
+        return ResizePiece(source, target, dest);
+    }
+
+    private static Bitmap ResizePiece(Bitmap source, PixelSize target, Rect dest)
+    {
         var result = new RenderTargetBitmap(target);
         using (var context = result.CreateDrawingContext())
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
         {
-            context.DrawImage(source, new Rect(0, 0, srcW, srcH), dest);
+            context.DrawImage(source, new Rect(0, 0, source.Size.Width, source.Size.Height), dest);
         }
         return result;
     }

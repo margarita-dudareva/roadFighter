@@ -68,6 +68,7 @@ public enum PacketType : ushort
     KickFromRoom = 0x006B,
     RoomChat = 0x006C,
     RoomChatBroadcast = 0x006D,
+    SetRoomTrack = 0x006E,
 
     // 0x007x — игра в комнате
     StartGame = 0x0070,

@@ -14,6 +14,7 @@ public sealed class RacePresenter
     private readonly GameView _game;
     private IReadOnlyList<RoomPlayerInfo> _players = [];
     private long _opponentId;
+    private Track _roomTrack = Track.Suburbs;
 
     public RacePresenter(ServerConnection server, GameView game, RoomChat chat)
     {
@@ -32,11 +33,11 @@ public sealed class RacePresenter
     /// <summary>Игровое поле закрыто (после итогов) — лобби стоит обновить: рекорды могли измениться.</summary>
     public event Action? Closed;
 
-    /// <summary>Офлайн-тренировка без сервера (RF_DEMO=1).</summary>
-    public void StartOffline()
+    /// <summary>Локальная тренировка для одного игрока или двоих за одной клавиатурой.</summary>
+    public void StartOffline(Track track = Track.Suburbs, bool solo = false)
     {
         _game.IsVisible = true;
-        _game.StartOffline();
+        _game.StartOffline(track, solo);
     }
 
     public void Close()
@@ -53,6 +54,7 @@ public sealed class RacePresenter
     {
         _players = [];
         _opponentId = 0;
+        _roomTrack = Track.Suburbs;
         _game.Stop();
         _game.IsVisible = false;
     }
@@ -63,6 +65,7 @@ public sealed class RacePresenter
         {
             case RoomStateMessage state:
                 _players = state.Players;
+                _roomTrack = state.Room.Track;
                 if (_game.IsRaceInProgress && _opponentId != 0 && state.Players.All(p => p.UserId != _opponentId))
                     _game.SetOpponentLeft();
                 break;
@@ -74,7 +77,7 @@ public sealed class RacePresenter
             case RaceStartedMessage started:
                 if (!_game.IsRaceInProgress)
                     ShowCountdown(0); // отсчёт пропустили (например, он нулевой) — всё равно готовим поле
-                _game.StartRace(started.Seed);
+                _game.StartRace(started.Seed, _roomTrack);
                 break;
 
             case OpponentStateMessage opponent when opponent.UserId == _opponentId:
@@ -100,7 +103,7 @@ public sealed class RacePresenter
         _opponentId = opponent?.UserId ?? 0;
 
         _game.IsVisible = true;
-        _game.ShowCountdown(seconds, _server.Session?.Login ?? "Вы", opponent?.Login ?? "Соперник");
+        _game.ShowCountdown(seconds, _server.Session?.Login ?? "Вы", opponent?.Login ?? "Соперник", _roomTrack);
     }
 
     private static string FormatResult(RaceResultEntry r) =>

@@ -1,4 +1,5 @@
 using Avalonia.Threading;
+using RoadFighter.Client.Game;
 using RoadFighter.Client.Network;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
@@ -19,7 +20,7 @@ public sealed class LobbyPresenter
 
     private static readonly TimeSpan OnlineRefreshInterval = TimeSpan.FromSeconds(5);
 
-    private enum Request { None, Search, AddFriend, Team, Respond, Join, Kick, Play }
+    private enum Request { None, Search, AddFriend, Team, Respond, Join, Kick, Play, SelectTrack }
 
     private readonly ServerConnection _server;
     private readonly RatingPanel _rating;
@@ -40,14 +41,37 @@ public sealed class LobbyPresenter
     private Request _lastRequest;
     private string? _lastSearchLogin;
     private string? _teamInviteTarget;
-    private int _roomId;
+    private RoomInfo? _room;
     private bool _searching;
+    private Track _preferredTrack = Track.Suburbs;
+
+    public Track SelectedTrack => _room?.Track ?? _preferredTrack;
+    public bool CanSelectTrack => !_searching && (_room is null
+        || (_room.Status == RoomStatus.Waiting && _room.HostUserId == _server.Session?.UserId));
+    public event Action? TrackSelectionChanged;
 
     /// <summary>Напарник по комнате изменился: первый другой игрок в комнате или <c>null</c>, если мы одни.</summary>
     public event Action<TeammateInfo?>? TeammateChanged;
 
     /// <summary>Начался или закончился быстрый поиск соперника.</summary>
     public event Action<bool>? SearchingChanged;
+
+    public void SelectTrack(Track track)
+    {
+        if (!CanSelectTrack || !TrackProfiles.IsAvailable(track))
+            return;
+
+        _preferredTrack = track;
+        if (_room is not null && _room.Track != track)
+        {
+            _lastRequest = Request.SelectTrack;
+            Send(new SetRoomTrackMessage(_server.Token, track));
+        }
+        else
+        {
+            TrackSelectionChanged?.Invoke();
+        }
+    }
 
     /// <summary>
     /// «Играть». С напарником гонку запускает хозяин команды. Одному — быстрый поиск случайного соперника
@@ -74,9 +98,9 @@ public sealed class LobbyPresenter
             return;
         }
 
-        if (_roomId != 0)
+        if (_room is not null)
             Send(new LeaveRoomMessage(_server.Token));
-        Send(new QuickMatchMessage(_server.Token));
+        Send(new QuickMatchMessage(_server.Token, SelectedTrack));
     }
 
     private void SetSearching(bool searching)
@@ -85,6 +109,7 @@ public sealed class LobbyPresenter
             return;
         _searching = searching;
         SearchingChanged?.Invoke(searching);
+        TrackSelectionChanged?.Invoke();
     }
 
     /// <summary>«×» рядом с напарником: хозяин удаляет его из команды, а приглашённый выходит из команды сам.</summary>
@@ -140,7 +165,8 @@ public sealed class LobbyPresenter
     {
         _friends.Clear();
         _requests.Clear();
-        _roomId = 0;
+        _room = null;
+        TrackSelectionChanged?.Invoke();
         RefreshLobby();
     }
 
@@ -161,9 +187,10 @@ public sealed class LobbyPresenter
         _requests.Clear();
         _friendsView.SetRequests([]);
         _pendingAdds.Clear();
-        _roomId = 0;
+        _room = null;
         _teamInviteTarget = null;
         SetSearching(false);
+        TrackSelectionChanged?.Invoke();
     }
 
     /// <summary>Показан главный экран лобби: обновляем рейтинг трасс.</summary>
@@ -228,14 +255,14 @@ public sealed class LobbyPresenter
         }
 
         _lastRequest = Request.Team;
-        if (_roomId != 0)
+        if (_room is not null)
         {
             Send(new InviteToRoomMessage(_server.Token, login));
             return;
         }
 
         _teamInviteTarget = login;
-        Send(new CreateRoomMessage(_server.Token, "Команда", TeamSize, IsPrivate: true));
+        Send(new CreateRoomMessage(_server.Token, "Команда", TeamSize, IsPrivate: true, Track: SelectedTrack));
     }
 
     private void OnMessage(IMessage message)
@@ -293,8 +320,11 @@ public sealed class LobbyPresenter
                 break;
 
             case RoomStateMessage state:
-                _roomId = state.Room.RoomId;
+                _room = state.Room;
                 SetSearching(false); // быстрый поиск нашёл соперника — мы уже в комнате
+                TrackSelectionChanged?.Invoke();
+                if (_lastRequest == Request.SelectTrack && state.Room.Track == _preferredTrack)
+                    _lastRequest = Request.None;
                 AnnounceRoomChanges(state);
                 var me = state.Players.FirstOrDefault(p => string.Equals(p.Login, _server.Session?.Login, StringComparison.CurrentCultureIgnoreCase));
                 var other = state.Players.FirstOrDefault(p => p != me);
@@ -316,7 +346,8 @@ public sealed class LobbyPresenter
                     _lastRequest = Request.None;
                 }
 
-                _roomId = 0;
+                _room = null;
+                TrackSelectionChanged?.Invoke();
                 _roomMembers = [];
                 SetTeammate(null);
                 if (_joinAfterLeave != 0)
@@ -400,6 +431,7 @@ public sealed class LobbyPresenter
                 Notify(error.Message);
                 break;
             case Request.Join:
+            case Request.SelectTrack:
                 Notify(error.Message); // например, комната уже закрыта или заполнена
                 break;
             case Request.Play:
@@ -442,7 +474,7 @@ public sealed class LobbyPresenter
 
         if (accept && invite is not null)
         {
-            if (_roomId != 0)
+            if (_room is not null)
             {
                 _joinAfterLeave = invite.RoomId;
                 _lastRequest = Request.Join;

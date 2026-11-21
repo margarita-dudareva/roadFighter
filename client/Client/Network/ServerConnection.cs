@@ -151,7 +151,9 @@ public sealed class ServerConnection : IDisposable
                     break;
                 case ErrorMessage error:
                     connection.Dispose();
-                    return error.Message;
+                    return error.Code == ErrorCode.UnsupportedVersion
+                        ? $"{error.Message} Запустите клиент и сервер из одной версии проекта."
+                        : error.Message;
                 default:
                     connection.Dispose();
                     return "Неожиданный ответ сервера.";

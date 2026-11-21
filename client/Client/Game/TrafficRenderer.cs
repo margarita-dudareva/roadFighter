@@ -27,14 +27,15 @@ public sealed class TrafficRenderer
         _sprites = new TrafficSpriteInfo[textures.Length];
         for (var i = 0; i < textures.Length; i++)
         {
-            var (file, facesUp) = textures[i];
-            var sprite = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{file}", TrackConfig.TrafficHeight);
+            var (file, facesUp, height) = textures[i];
+            var sprite = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{file}", height);
             var turned = SpriteLoader.Rotate180(sprite);
             (_up[i], _down[i]) = facesUp ? (sprite, turned) : (turned, sprite);
             _sprites[i] = new TrafficSpriteInfo(sprite.PixelSize.Width, sprite.PixelSize.Height);
         }
 
-        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{config.MudTexture}", TrackConfig.MudHeight);
+        var mudTheme = config.MudTheme ?? config.Theme;
+        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{config.MudTexture}", TrackConfig.MudHeight);
         _player = SpriteLoader.LoadCropped(CarImages.GameUri(ItemCodes.StarterCar), TrackConfig.CarHeight, rotate180: !config.PlayerSpriteFacesUp);
     }
 

@@ -206,19 +206,19 @@ internal sealed class GameManager(
                 return error;
             }
 
-            if (_quickMatchQueue.Count == 0)
+            var opponents = _quickMatchQueue.Where(p => _quickMatchTracks[p.UserId] == track).ToArray();
+            if (opponents.Length == 0)
             {
                 _quickMatchQueue.Add(player);
                 _quickMatchTracks[player.UserId] = track;
                 return Result<GameSession?>.Ok(null);
             }
 
-            var opponent = _quickMatchQueue[Random.Shared.Next(_quickMatchQueue.Count)];
+            var opponent = opponents[Random.Shared.Next(opponents.Length)];
             _quickMatchQueue.Remove(opponent);
-            var roomTrack = _quickMatchTracks.GetValueOrDefault(opponent.UserId, track);
             _quickMatchTracks.Remove(opponent.UserId);
 
-            var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, roomTrack);
+            var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, track);
             foreach (var member in new[] { opponent, player })
             {
                 room.TryAdd(member, ignorePrivacy: true);

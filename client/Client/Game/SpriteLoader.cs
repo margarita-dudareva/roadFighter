@@ -18,7 +18,8 @@ public static class SpriteLoader
     /// <param name="rotate180">Развернуть картинку (машина, нарисованная носом вниз, поедет вверх).</param>
     public static Bitmap LoadCropped(string uri, int targetHeight, bool rotate180 = false)
     {
-        var source = new Bitmap(AssetLoader.Open(new Uri(uri)));
+        using var stream = AssetLoader.Open(new Uri(uri));
+        using var source = new Bitmap(stream);
         var crop = VisibleBounds(source);
 
         var scale = (double)targetHeight / crop.Height;

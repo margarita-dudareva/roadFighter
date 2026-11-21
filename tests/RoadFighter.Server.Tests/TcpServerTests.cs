@@ -94,13 +94,15 @@ public class TcpServerTests
         Assert.Equal(ErrorCode.HandshakeRequired, error.Code);
     }
 
-    [Fact]
-    public async Task UnsupportedProtocolVersion_IsRejectedAndDisconnected()
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task UnsupportedProtocolVersion_IsRejectedAndDisconnected(int versionOffset)
     {
         await using var server = await TestServer.StartAsync();
         using var client = await TestClient.ConnectAsync(server);
 
-        await client.SendAsync(new HelloMessage(ProtocolConstants.Version + 1));
+        await client.SendAsync(new HelloMessage((ushort)(ProtocolConstants.Version + versionOffset)));
 
         var received = await client.ExpectClosedAsync();
         var error = Assert.IsType<ErrorMessage>(Assert.Single(received));

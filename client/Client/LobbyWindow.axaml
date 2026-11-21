@@ -70,11 +70,27 @@
       <local:RoomChatPanel x:Name="ChatPanel" Width="600" Height="330" IsVisible="False"
                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="40,720,0,0" />
 
-      <!-- Кнопка «Играть»: с напарником — старт гонки (хозяин), одному — быстрый поиск соперника -->
-      <Button x:Name="PlayButton" Content="Играть" Width="420" Height="110"
-              FontSize="56" FontWeight="Bold" Foreground="White" Background="#3E8E41"
-              HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Cursor="Hand"
-              HorizontalAlignment="Left" VerticalAlignment="Top" Margin="747,800,0,0" />
+      <Border Width="640" Height="194" BorderBrush="#21291D" BorderThickness="1"
+              HorizontalAlignment="Left" VerticalAlignment="Top" Margin="640,812,0,0">
+        <Grid ColumnDefinitions="1.35*,*">
+          <Button x:Name="TrackPreviewButton" Background="#D5D5D5" BorderThickness="0" CornerRadius="0" Padding="0"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Cursor="Hand"
+                  AutomationProperties.Name="Выбрать трассу">
+            <Grid ClipToBounds="True">
+              <Image x:Name="TrackPreviewImage" Stretch="UniformToFill" />
+              <Border Background="#99000000" VerticalAlignment="Bottom" Padding="13,7">
+                <TextBlock x:Name="TrackPreviewTitle" FontSize="28" FontWeight="SemiBold" Foreground="White" />
+              </Border>
+            </Grid>
+          </Button>
+          <Button x:Name="PlayButton" Grid.Column="1" Content="Играть"
+                  FontSize="49" FontWeight="Bold" Foreground="Black" Background="#DDEBD5"
+                  BorderBrush="#21291D" BorderThickness="1,0,0,0" CornerRadius="0"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Cursor="Hand" />
+        </Grid>
+      </Border>
 
       <!-- Правая колонка: разделитель и рейтинг (рекорды трасс по времени заезда) -->
       <Border Width="1" Height="662" Background="Black"
@@ -82,6 +98,8 @@
       <local:RatingPanel x:Name="Rating"
                          HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1443,0,0,0" />
       </Grid>
+
+      <local:TrackPickerPopup x:Name="TrackPicker" IsVisible="False" />
 
       <!-- Всплывающее окно «Друзья онлайн» (по кнопке «+»), поверх лобби -->
       <local:OnlineFriendsPopup x:Name="FriendsPopup" IsVisible="False" />

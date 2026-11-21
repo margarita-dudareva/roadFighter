@@ -21,15 +21,9 @@ public sealed class DecorRenderer
         _infos = new DecorSpriteInfo[names.Length];
         for (var i = 0; i < names.Length; i++)
         {
-            var kind = KindOf(names[i]);
-<<<<<<< HEAD
-            var uri = new Uri($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{names[i]}");
-            _bitmaps[i] = TrackSpriteLoader.Load(uri, HeightOf(kind));
-            infos[i] = new DecorSpriteInfo(kind, _bitmaps[i].PixelSize.Width, _bitmaps[i].PixelSize.Height);
-=======
-            _bitmaps[i] = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{names[i]}", HeightOf(kind));
+            var (file, kind, height) = names[i];
+            _bitmaps[i] = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{file}", height);
             _infos[i] = new DecorSpriteInfo(kind, _bitmaps[i].PixelSize.Width, _bitmaps[i].PixelSize.Height);
->>>>>>> a7ce16399bed5807de415fb73106bfdfcbdeda00
         }
         Spawner = new DecorSpawner(config, _infos);
     }
@@ -55,15 +49,4 @@ public sealed class DecorRenderer
         }
     }
 
-    private static DecorKind KindOf(string file) =>
-        file.StartsWith("house", StringComparison.OrdinalIgnoreCase) ? DecorKind.House
-        : file.StartsWith("tree", StringComparison.OrdinalIgnoreCase) ? DecorKind.Tree
-        : DecorKind.Bush;
-
-    private static int HeightOf(DecorKind kind) => kind switch
-    {
-        DecorKind.House => TrackConfig.HouseHeight,
-        DecorKind.Tree => TrackConfig.TreeHeight,
-        _ => TrackConfig.BushHeight,
-    };
 }
