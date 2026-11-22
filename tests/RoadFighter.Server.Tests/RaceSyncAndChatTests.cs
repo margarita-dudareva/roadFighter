@@ -1,10 +1,11 @@
 using RoadFighter.Server.Tests.Infrastructure;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Server.Tests;
 
-/// <summary>Протокол v4: чат комнаты, общий seed заезда и пересылка состояния машин соперникам.</summary>
+/// <summary>Чат комнаты, общий seed заезда, ввод игроков и снапшоты сервера (протокол v6).</summary>
 public class RaceSyncAndChatTests
 {
     [Fact]
@@ -23,32 +24,73 @@ public class RaceSyncAndChatTests
     }
 
     [Fact]
-    public async Task PlayerState_IsRelayedToOpponent_OnlyDuringRace()
+    public async Task PlayerInput_OutsideRace_IsIgnoredSilently()
     {
         await using var server = await TestServer.StartAsync();
         using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
         using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
         await PutIntoOneRoomAsync(alice, bob);
 
-        // До старта состояние никуда не пересылается.
-        await alice.SendAsync(new PlayerStateMessage(alice.Token, 10, 161, 50, RacerFlags.None));
+        // До старта ввод никуда не идёт и ошибок не вызывает (он приходит 30 раз в секунду).
+        await alice.SendAsync(new PlayerInputMessage(alice.Token, 1, [new RaceInput(true, false, 0).Pack()]));
         await alice.SendAsync(new RoomChatMessage(alice.Token, "метка"));
-        Assert.DoesNotContain(await ReceiveUntilChatAsync(bob), m => m is OpponentStateMessage);
+        Assert.DoesNotContain(await ReceiveUntilChatAsync(alice), m => m is ErrorMessage or RaceSnapshotMessage);
+    }
+
+    [Fact]
+    public async Task Server_MovesOnlyTheCarWhoseOwnerSendsInput_AndBroadcastsSnapshotsToEveryone()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        await PutIntoOneRoomAsync(alice, bob);
+
+        await alice.SendAsync(new StartGameMessage(alice.Token));
+        var started = await alice.WaitForAsync<RaceStartedMessage>();
+        Assert.Equal(RaceRules.TickRate, started.TickRate);
+        Assert.Equal([alice.UserId, bob.UserId], started.Participants.Select(p => p.UserId));
+        await bob.WaitForAsync<RaceStartedMessage>();
+
+        await using (alice.StartDriving())
+        await using (bob.StartDriving(RaceInput.None)) // стоит на старте, но шлёт ввод, как настоящий клиент
+        {
+            // Bob видит снапшоты с обеими машинами: Alice едет (её ввод «газ» применён), Bob без газа стоит на старте.
+            var snapshot = await bob.WaitForAsync<RaceSnapshotMessage>(s => s.Racers.Single(r => r.UserId == alice.UserId).State.Distance > 100);
+            var aliceCar = snapshot.Racers.Single(r => r.UserId == alice.UserId);
+            var bobCar = snapshot.Racers.Single(r => r.UserId == bob.UserId);
+            Assert.True(aliceCar.LastInputSeq > 0);
+            Assert.True(bobCar.LastInputSeq > 0);
+            Assert.Equal((0f, 0f), (bobCar.State.Distance, bobCar.State.Speed));
+        }
+    }
+
+    [Fact]
+    public async Task Client_CannotSpeedUpItsCar_ByFloodingInputs()
+    {
+        await using var server = await TestServer.StartAsync();
+        using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
+        await PutIntoOneRoomAsync(alice, bob);
 
         await alice.SendAsync(new StartGameMessage(alice.Token));
         await alice.WaitForAsync<RaceStartedMessage>();
-        await bob.WaitForAsync<RaceStartedMessage>();
 
-        await alice.SendAsync(new PlayerStateMessage(alice.Token, 1234.5f, 150.25f, 300, RacerFlags.Skidding | RacerFlags.Blinking));
-        Assert.Equal(
-            new OpponentStateMessage(alice.UserId, 1234.5f, 150.25f, 300, RacerFlags.Skidding | RacerFlags.Blinking),
-            await bob.WaitForAsync<OpponentStateMessage>());
+        // Пачки по 16 вводов «газ» с номерами, убегающими далеко вперёд, и слишком большой пакет.
+        var gas = new RaceInput(true, false, 0).Pack();
+        for (var i = 0; i < 20; i++)
+        {
+            await alice.SendAsync(new PlayerInputMessage(alice.Token, 1 + i * 1000, Enumerable.Repeat(gas, PlayerInputMessage.MaxInputs).ToArray()));
+        }
+        await alice.SendAsync(new PlayerInputMessage(alice.Token, 1_000_000, Enumerable.Repeat(gas, PlayerInputMessage.MaxInputs + 1).ToArray()));
 
-        // Бессмысленные числа отбрасываются молча; своё же состояние отправителю не возвращается.
-        await alice.SendAsync(new PlayerStateMessage(alice.Token, float.NaN, 150, 300, RacerFlags.None));
-        await alice.SendAsync(new RoomChatMessage(alice.Token, "метка"));
-        Assert.DoesNotContain(await ReceiveUntilChatAsync(bob), m => m is OpponentStateMessage);
-        Assert.DoesNotContain(await ReceiveUntilChatAsync(alice), m => m is OpponentStateMessage or ErrorMessage);
+        // Сервер применяет не больше одного ввода за тик и считает физику сам: быстрее, чем позволяет машина, не уехать.
+        for (var i = 0; i < 30; i++)
+        {
+            var snapshot = await alice.WaitForAsync<RaceSnapshotMessage>();
+            var car = snapshot.Racers.Single(r => r.UserId == alice.UserId).State;
+            Assert.True(car.Speed <= CarStats.Base.MaxSpeed);
+            Assert.True(car.Distance <= CarStats.Base.MaxSpeed * snapshot.Tick * RaceRules.TickSeconds + 1);
+        }
     }
 
     [Fact]

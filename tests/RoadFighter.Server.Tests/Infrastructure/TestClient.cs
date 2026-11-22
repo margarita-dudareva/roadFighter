@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Networking;
 using RoadFighter.Shared.Protocol;
@@ -68,6 +69,50 @@ internal sealed class TestClient : IDisposable
     }
 
     public ValueTask SendAsync(IMessage message) => Connection.SendAsync(message);
+
+    private int _inputSeq;
+
+    /// <summary>
+    /// Едет, как настоящий клиент: в фоне каждые несколько миллисекунд шлёт ввод (по умолчанию — газ в пол),
+    /// пока результат не освободят. Читать сообщения при этом можно как обычно — отправка и приём независимы.
+    /// </summary>
+    public IAsyncDisposable StartDriving(RaceInput? input = null, TimeSpan? delay = null)
+    {
+        var bits = (input ?? new RaceInput(Throttle: true, Brake: false, Steer: 0)).Pack();
+        var cts = new CancellationTokenSource();
+        var loop = Task.Run(async () =>
+        {
+            try
+            {
+                if (delay is { } wait)
+                {
+                    await Task.Delay(wait, cts.Token);
+                }
+
+                while (!cts.IsCancellationRequested)
+                {
+                    await Connection.SendAsync(new PlayerInputMessage(Token, Interlocked.Increment(ref _inputSeq), [bits]), cts.Token);
+                    await Task.Delay(5, cts.Token);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or SocketException)
+            {
+                // остановили или соединение закрыто
+            }
+        });
+
+        return new Driver(cts, loop);
+    }
+
+    private sealed class Driver(CancellationTokenSource cts, Task loop) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await cts.CancelAsync();
+            await loop;
+            cts.Dispose();
+        }
+    }
 
     /// <summary>Следующее сообщение, кроме Ping (на него отвечаем, если <see cref="AutoPong"/>). null — соединение закрыто.</summary>
     public async Task<IMessage?> ReceiveAsync(TimeSpan? timeout = null)

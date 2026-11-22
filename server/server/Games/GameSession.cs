@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using RoadFighter.Server.Common;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
 
@@ -9,15 +10,23 @@ namespace RoadFighter.Server.Games;
 /// Игровая комната. У каждой комнаты свой игровой цикл (отдельная задача с таймером),
 /// поэтому комнаты живут и ведут гонки независимо друг от друга.
 /// Жизненный цикл: Waiting → Countdown → Racing → (итоги) → Waiting.
+/// <para>
+/// Во время заезда сервер — источник истины: каждый тик игрового цикла он делает шаг симуляции
+/// (<see cref="RaceSimulation"/>) по вводу игроков и рассылает снапшот всех машин. Время заезда, финиш,
+/// столкновения и очки считаются только здесь — клиент присылает лишь газ, тормоз и руль.
+/// </para>
 /// Всё состояние защищено своим замком <see cref="_sync"/>; сетевые отправки не блокируют
 /// (только ставят пакеты в очередь сессии), поэтому их можно делать под замком.
 /// </summary>
 internal sealed class GameSession : IAsyncDisposable
 {
+    /// <summary>Id бота в заезде (у настоящих пользователей id положительные).</summary>
+    public const long BotUserId = -1;
+    public const string BotLogin = "Бот";
+
     private readonly Lock _sync = new();
     private readonly List<RoomPlayer> _players = [];
     private readonly HashSet<long> _invited = [];
-    private readonly List<(long UserId, int Score, int TimeMs)> _finishOrder = [];
     private readonly IRaceResultsRecorder _recorder;
     private readonly GameOptions _options;
     private readonly TimeProvider _time;
@@ -26,11 +35,11 @@ internal sealed class GameSession : IAsyncDisposable
     private Task _loop = Task.CompletedTask;
     private RoomStatus _status = RoomStatus.Waiting;
     private long _statusChangedAt;
-    private bool _completionRequested;
     private bool _recordingResults;
     private long _hostUserId;
     private long _ticks;
     private int _seed;
+    private RaceSimulation? _race;
 
     public GameSession(
         int id,
@@ -121,7 +130,7 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
-    /// <summary>Убирает игрока, если он в комнате именно через <paramref name="session"/>.</summary>
+    /// <summary>Убирает игрока, если он в комнате именно через <paramref name="player"/>.Session.</summary>
     public bool Remove(RoomPlayer player)
     {
         lock (_sync)
@@ -133,7 +142,11 @@ internal sealed class GameSession : IAsyncDisposable
             }
 
             _players.RemoveAt(index);
-            _finishOrder.RemoveAll(f => f.UserId == player.UserId);
+            if (_race?.Find(player.UserId) is { } participant)
+            {
+                participant.Left = true; // его машина остаётся на трассе, но в итоги он не попадёт
+            }
+
             if (_players.Count == 0)
             {
                 return true;
@@ -144,13 +157,9 @@ internal sealed class GameSession : IAsyncDisposable
                 _hostUserId = _players[0].UserId;
             }
 
-            if (_status == RoomStatus.Countdown && _players.Count < ProtocolConstants.MinPlayersPerRoom)
+            if (_status == RoomStatus.Countdown && _players.Count < MinPlayersToStart)
             {
                 SetStatusLocked(RoomStatus.Waiting); // соперник ушёл до старта — отменяем отсчёт
-            }
-            else if (_status == RoomStatus.Racing && AllFinishedLocked())
-            {
-                _completionRequested = true;
             }
 
             BroadcastStateLocked();
@@ -191,6 +200,9 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
+    /// <summary>Одному можно стартовать, если включены боты — вторым участником будет компьютер.</summary>
+    private int MinPlayersToStart => _options.BotsEnabled ? 1 : ProtocolConstants.MinPlayersPerRoom;
+
     /// <param name="force">Запуск сервером (быстрый поиск), без проверки на хоста.</param>
     public OperationError? StartCountdown(long requestedBy, bool force = false)
     {
@@ -206,13 +218,11 @@ internal sealed class GameSession : IAsyncDisposable
                 return new OperationError(ErrorCode.InvalidRoomState, "Гонка уже запущена.");
             }
 
-            if (_players.Count < ProtocolConstants.MinPlayersPerRoom)
+            if (_players.Count < MinPlayersToStart)
             {
                 return new OperationError(ErrorCode.NotEnoughPlayers, $"Нужно минимум {ProtocolConstants.MinPlayersPerRoom} игрока.");
             }
 
-            _finishOrder.Clear();
-            _completionRequested = false;
             _seed = Random.Shared.Next(); // у каждого заезда своя расстановка машин и грязи
             SetStatusLocked(RoomStatus.Countdown);
             BroadcastLocked(new GameCountdownMessage(Id, (int)Math.Ceiling(_options.CountdownDuration.TotalSeconds)));
@@ -222,60 +232,19 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
-    public OperationError? Finish(long userId, int score)
+    /// <summary>Ввод игрока на ближайшие тики. Вне заезда и от чужих — молча игнорируется (пакет приходит 30 раз в секунду).</summary>
+    public void ApplyInput(long userId, PlayerInputMessage input)
     {
-        lock (_sync)
-        {
-            if (_status != RoomStatus.Racing)
-            {
-                return new OperationError(ErrorCode.InvalidRoomState, "Гонка сейчас не идёт.");
-            }
-
-            if (!_players.Exists(p => p.UserId == userId))
-            {
-                return new OperationError(ErrorCode.NotInRoom, "Вы не в этой комнате.");
-            }
-
-            if (_finishOrder.Exists(f => f.UserId == userId))
-            {
-                return new OperationError(ErrorCode.InvalidRoomState, "Вы уже финишировали.");
-            }
-
-            // Время заезда измеряет сервер (от сигнала «старт»), клиенту его доверять нельзя.
-            var timeMs = (int)Math.Min(_time.GetElapsedTime(_statusChangedAt).TotalMilliseconds, int.MaxValue);
-            _finishOrder.Add((userId, Math.Clamp(score, 0, _options.MaxScore), Math.Max(timeMs, 1)));
-            if (AllFinishedLocked())
-            {
-                _completionRequested = true; // итоги подведёт игровой цикл на ближайшем тике
-            }
-
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// Пересылает состояние машины игрока остальным игрокам комнаты. Только во время заезда и только
-    /// осмысленные числа — иначе пакет молча отбрасывается (он приходит 20 раз в секунду, ошибки на каждый не нужны).
-    /// </summary>
-    public void RelayState(long userId, PlayerStateMessage state)
-    {
-        if (!float.IsFinite(state.Distance) || !float.IsFinite(state.CarX) || !float.IsFinite(state.Speed))
+        if (input.Inputs.Count > PlayerInputMessage.MaxInputs)
         {
             return;
         }
 
         lock (_sync)
         {
-            if (_status != RoomStatus.Racing || !_players.Exists(p => p.UserId == userId))
+            if (_status == RoomStatus.Racing && _race?.Find(userId) is { IsBot: false, Left: false } participant)
             {
-                return;
-            }
-
-            var packet = MessageSerializer.Serialize(
-                new OpponentStateMessage(userId, state.Distance, state.CarX, state.Speed, state.Flags));
-            foreach (var player in _players.Where(p => p.UserId != userId))
-            {
-                player.Session.Send(packet);
+                participant.AddInputs(input.FirstSeq, input.Inputs);
             }
         }
     }
@@ -326,25 +295,28 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
-    /// <summary>Переходы состояния по времени. Возвращает итоговую таблицу, если гонка закончилась.</summary>
+    /// <summary>Переходы состояния и шаг заезда. Возвращает итоговую таблицу, если гонка закончилась.</summary>
     private List<RaceStanding>? Tick()
     {
         lock (_sync)
         {
-            var elapsed = _time.GetElapsedTime(_statusChangedAt);
             switch (_status)
             {
-                case RoomStatus.Countdown when elapsed >= _options.CountdownDuration:
-                    SetStatusLocked(RoomStatus.Racing);
-                    BroadcastLocked(new RaceStartedMessage(Id, (int)_options.RaceTimeLimit.TotalSeconds, _seed));
-                    BroadcastStateLocked();
+                case RoomStatus.Countdown when _time.GetElapsedTime(_statusChangedAt) >= _options.CountdownDuration:
+                    BeginRaceLocked();
                     return null;
 
-                case RoomStatus.Racing when _completionRequested || elapsed >= _options.RaceTimeLimit:
+                case RoomStatus.Racing when _race is not null:
+                    _race.Step();
+                    BroadcastLocked(BuildSnapshotLocked());
+                    if (!_race.AllPlayersDone && _race.Time < _options.RaceTimeLimit.TotalSeconds)
+                    {
+                        return null;
+                    }
+
                     var standings = BuildStandingsLocked();
                     _recordingResults = true;
-                    _completionRequested = false;
-                    _finishOrder.Clear();
+                    _race = null;
                     SetStatusLocked(RoomStatus.Waiting);
                     return standings;
 
@@ -353,6 +325,41 @@ internal sealed class GameSession : IAsyncDisposable
             }
         }
     }
+
+    private void BeginRaceLocked()
+    {
+        var layout = TrackLayout.For(Track, _options.TrackPieces);
+        _race = new RaceSimulation(layout, _seed);
+        foreach (var player in _players)
+        {
+            _race.AddPlayer(player.UserId, player.Login, CarStats.Base);
+        }
+
+        if (_players.Count < ProtocolConstants.MinPlayersPerRoom)
+        {
+            var botStats = CarStats.Base with { MaxSpeed = CarStats.Base.MaxSpeed * _options.BotSpeedFactor };
+            _race.AddBot(BotUserId, BotLogin, botStats);
+        }
+
+        SetStatusLocked(RoomStatus.Racing);
+        BroadcastLocked(new RaceStartedMessage(
+            Id,
+            (int)_options.RaceTimeLimit.TotalSeconds,
+            _seed,
+            Track,
+            layout.TrackPieces,
+            RaceRules.TickRate,
+            _race.Participants
+                .Select(p => new RaceParticipantInfo(p.Id, p.Login, p.IsBot,
+                    p.Racer.Stats.MaxSpeed, p.Racer.Stats.Acceleration, p.Racer.Stats.SteerSpeed, p.Racer.Stats.FuelCapacity))
+                .ToList()));
+        BroadcastStateLocked();
+    }
+
+    private RaceSnapshotMessage BuildSnapshotLocked() =>
+        new(Id, _race!.Tick, _race.Participants
+            .Select(p => new RacerSnapshotEntry(p.Id, p.LastProcessedSeq, p.Racer.Capture()))
+            .ToList());
 
     private async Task CompleteRaceAsync(List<RaceStanding> standings, CancellationToken cancellationToken)
     {
@@ -376,7 +383,10 @@ internal sealed class GameSession : IAsyncDisposable
             BroadcastStateLocked();
         }
 
-        _logger.LogInformation("Комната #{Room}: гонка завершена, победитель — {Winner}.", Id, standings[0].Login);
+        if (standings.Count > 0)
+        {
+            _logger.LogInformation("Комната #{Room}: гонка завершена, победитель — {Winner}.", Id, standings[0].Login);
+        }
 
         if (results is not null)
         {
@@ -391,29 +401,28 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Места: доехавшие — по времени заезда (оно же определяет очки), за ними не доехавшие — кто дальше уехал.
+    /// Вышедшие из комнаты во время заезда в итоги не попадают.
+    /// </summary>
     private List<RaceStanding> BuildStandingsLocked()
     {
-        var standings = new List<RaceStanding>(_players.Count);
+        var standings = new List<RaceStanding>();
+        var participants = _race!.Participants.Where(p => !p.Left).ToList();
 
-        // Доехавшие — по убыванию счёта (при равенстве — кто раньше финишировал).
-        foreach (var (userId, score, timeMs) in _finishOrder.OrderByDescending(f => f.Score))
+        foreach (var p in participants.Where(p => p.Racer.Finished).OrderBy(p => p.Racer.RaceTime))
         {
-            var player = _players.Find(p => p.UserId == userId);
-            if (player is not null)
-            {
-                standings.Add(new RaceStanding(userId, player.Login, standings.Count + 1, score, Finished: true, timeMs));
-            }
+            var timeMs = Math.Max(1, (int)Math.Round(p.Racer.RaceTime * 1000));
+            standings.Add(new RaceStanding(p.Id, p.Login, standings.Count + 1, p.Racer.Score, Finished: true, timeMs));
         }
 
-        foreach (var player in _players.Where(p => !_finishOrder.Exists(f => f.UserId == p.UserId)))
+        foreach (var p in participants.Where(p => !p.Racer.Finished).OrderByDescending(p => p.Racer.Distance))
         {
-            standings.Add(new RaceStanding(player.UserId, player.Login, standings.Count + 1, 0, Finished: false, RaceTimeMs: 0));
+            standings.Add(new RaceStanding(p.Id, p.Login, standings.Count + 1, 0, Finished: false, RaceTimeMs: 0));
         }
 
         return standings;
     }
-
-    private bool AllFinishedLocked() => _players.TrueForAll(p => _finishOrder.Exists(f => f.UserId == p.UserId));
 
     private void SetStatusLocked(RoomStatus status)
     {

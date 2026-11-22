@@ -73,6 +73,16 @@ public sealed partial class LobbyWindow : Window
         _lobby.TrackSelectionChanged += UpdateTrackPreview;
         UpdateTrackPreview();
 
+        // Рейтинг: по клику на трассу — её топ-10
+        Rating.TrackClicked += track =>
+        {
+            TrackTop.MyLogin = _server.Session?.Login;
+            TrackTop.Open(track);
+        };
+        TrackTop.TrackRequested += _lobby.RequestTrackTop;
+        TrackTop.CloseRequested += () => TrackTop.IsVisible = false;
+        _lobby.TrackTopReceived += TrackTop.Show;
+
         // без сервера (RF_DEMO=1) — офлайн-тренировка на одной клавиатуре
         PlayButton.Click += (_, _) =>
         {
@@ -214,6 +224,7 @@ public sealed partial class LobbyWindow : Window
     {
         if (TrackPicker.IsVisible)
             CloseTrackPicker();
+        TrackTop.IsVisible = false;
         FriendsPopup.IsVisible = false;
         LobbyView.IsVisible = false;
         Friends.IsVisible = false;
@@ -256,6 +267,8 @@ public sealed partial class LobbyWindow : Window
             WarningPopup.IsVisible = false;
         else if (TrackPicker.IsVisible)
             CloseTrackPicker();
+        else if (TrackTop.IsVisible)
+            TrackTop.IsVisible = false;
         else if (FriendsPopup.IsVisible)
             FriendsPopup.IsVisible = false;
         else if (Register.IsVisible)

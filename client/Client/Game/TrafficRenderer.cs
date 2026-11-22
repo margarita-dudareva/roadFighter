@@ -1,13 +1,15 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client.Game;
 
 /// <summary>
 /// Спрайты всего, что движется по дороге: машины потока (в обе стороны), грязь и машины игроков.
-/// Картинки грузятся один раз на тему; расстановку на каждый заезд даёт <see cref="RaceWorld"/>.
+/// Картинки грузятся один раз на тему, в размерах из <see cref="TrackLayout"/> — по ним же сервер считает
+/// столкновения. Расстановку на каждый заезд даёт <see cref="RaceWorld"/> из Shared.
 /// </summary>
 public sealed class TrafficRenderer
 {
@@ -15,33 +17,30 @@ public sealed class TrafficRenderer
     private readonly Bitmap[] _down; // машина едет вниз (встречная)
     private readonly Bitmap _mud;
     private readonly Bitmap _player;
-    private readonly TrafficSpriteInfo[] _sprites;
     private readonly List<TrafficCar> _cars = new();
     private readonly List<MudPatch> _mudPatches = new();
 
     public TrafficRenderer(TrackConfig config)
     {
         var textures = config.TrafficTextures;
+        var sizes = config.Layout.TrafficSprites;
+        if (textures.Length != sizes.Count)
+            throw new InvalidOperationException($"Трасса {config.Theme}: картинок машин {textures.Length}, а размеров в TrackLayout {sizes.Count}.");
+
         _up = new Bitmap[textures.Length];
         _down = new Bitmap[textures.Length];
-        _sprites = new TrafficSpriteInfo[textures.Length];
         for (var i = 0; i < textures.Length; i++)
         {
-            var (file, facesUp, height) = textures[i];
-            var sprite = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{file}", height);
+            var (file, facesUp) = textures[i];
+            var sprite = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{file}", sizes[i]);
             var turned = SpriteLoader.Rotate180(sprite);
             (_up[i], _down[i]) = facesUp ? (sprite, turned) : (turned, sprite);
-            _sprites[i] = new TrafficSpriteInfo(sprite.PixelSize.Width, sprite.PixelSize.Height);
         }
 
         var mudTheme = config.MudTheme ?? config.Theme;
-        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{config.MudTexture}", TrackConfig.MudHeight);
+        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{config.MudTexture}", config.Layout.MudSprite);
         _player = SpriteLoader.LoadCropped(CarImages.GameUri(ItemCodes.StarterCar), TrackConfig.CarHeight, rotate180: !config.PlayerSpriteFacesUp);
     }
-
-    /// <summary>Мир заезда с размерами этих спрайтов — по ним считаются столкновения.</summary>
-    public RaceWorld CreateWorld(TrackConfig config) =>
-        new(config, _sprites, _mud.PixelSize.Width, _mud.PixelSize.Height);
 
     /// <summary>Грязь половины экрана — под машинами.</summary>
     public void DrawMud(DrawingContext context, int offsetX, float distance, RaceWorld world)
@@ -67,18 +66,18 @@ public sealed class TrafficRenderer
     /// Машина игрока на своей половине. Пока её крутит после удара — вращается, на грязи — виляет,
     /// пока неуязвима — мигает. <paramref name="clock"/> — секунды для анимации.
     /// </summary>
-    public void DrawPlayer(DrawingContext context, int offsetX, IRacerView racer, double clock)
+    public void DrawPlayer(DrawingContext context, int offsetX, float carX, RacerFlags flags, double clock)
     {
-        if (racer.Flags.HasFlag(RacerFlags.Blinking) && (int)(clock * 12) % 2 == 1)
+        if (flags.HasFlag(RacerFlags.Blinking) && (int)(clock * 12) % 2 == 1)
             return;
 
         var width = _player.PixelSize.Width;
         var height = _player.PixelSize.Height;
-        var centerX = offsetX + racer.CarX;
+        var centerX = offsetX + carX;
         var centerY = TrackConfig.CarScreenY + height / 2.0;
 
-        var angle = racer.Flags.HasFlag(RacerFlags.Spinning) ? clock * 4 * Math.PI // два оборота в секунду
-            : racer.Flags.HasFlag(RacerFlags.Skidding) ? Math.Sin(clock * 14) * 0.35
+        var angle = flags.HasFlag(RacerFlags.Spinning) ? clock * 4 * Math.PI // два оборота в секунду
+            : flags.HasFlag(RacerFlags.Skidding) ? Math.Sin(clock * 14) * 0.35
             : 0;
 
         using (context.PushTransform(

@@ -40,6 +40,8 @@ public enum PacketType : ushort
     OnlinePlayers = 0x0048,
     FindPlayer = 0x0049,
     PlayerFound = 0x004A,
+    GetTrackTop = 0x004B,
+    TrackTop = 0x004C,
 
     // 0x005x — друзья
     AddFriend = 0x0050,
@@ -74,10 +76,11 @@ public enum PacketType : ushort
     StartGame = 0x0070,
     GameCountdown = 0x0071,
     RaceStarted = 0x0072,
-    FinishRace = 0x0073,
+    // 0x0073 (FinishRace) с v6 не используется: финиш определяет сервер
     RaceResults = 0x0074,
 
-    // 0x01xx — игровой процесс: состояние машин во время заезда
-    PlayerState = 0x0100,
-    OpponentState = 0x0101,
+    // 0x01xx — игровой процесс. 0x0100 и 0x0101 (PlayerState / OpponentState) с v6 не используются:
+    // клиент шлёт только ввод, а состояние машин считает и рассылает сервер.
+    PlayerInput = 0x0102,
+    RaceSnapshot = 0x0103,
 }

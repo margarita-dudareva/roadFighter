@@ -16,14 +16,28 @@ public static class SpriteLoader
     /// <param name="uri">avares://… путь к картинке.</param>
     /// <param name="targetHeight">Высота результата в пикселях виртуального экрана.</param>
     /// <param name="rotate180">Развернуть картинку (машина, нарисованная носом вниз, поедет вверх).</param>
-    public static Bitmap LoadCropped(string uri, int targetHeight, bool rotate180 = false)
+    public static Bitmap LoadCropped(string uri, int targetHeight, bool rotate180 = false) =>
+        Load(uri, crop => new PixelSize(Math.Max(1, (int)Math.Round(crop.Width * ((double)targetHeight / crop.Height))), targetHeight), rotate180);
+
+    /// <summary>
+    /// То же, но ровно в заданном размере — размеры машин и препятствий задаёт <see cref="RoadFighter.Shared.Game.TrackLayout"/>,
+    /// по ним же сервер считает столкновения. Если пропорции картинки заметно другие — пишет предупреждение.
+    /// </summary>
+    public static Bitmap LoadCropped(string uri, RoadFighter.Shared.Game.SpriteSize size, bool rotate180 = false) =>
+        Load(uri, crop =>
+        {
+            var expectedWidth = crop.Width * ((double)size.Height / crop.Height);
+            if (Math.Abs(expectedWidth - size.Width) > 1.5)
+                Console.Error.WriteLine($"[Sprite] {uri}: по картинке ширина {expectedWidth:F1}, в TrackLayout {size.Width} — обновите TrackLayout.");
+            return new PixelSize(size.Width, size.Height);
+        }, rotate180);
+
+    private static Bitmap Load(string uri, Func<PixelRect, PixelSize> targetSize, bool rotate180)
     {
         using var stream = AssetLoader.Open(new Uri(uri));
         using var source = new Bitmap(stream);
         var crop = VisibleBounds(source);
-
-        var scale = (double)targetHeight / crop.Height;
-        var target = new PixelSize(Math.Max(1, (int)Math.Round(crop.Width * scale)), targetHeight);
+        var target = targetSize(crop);
 
         var result = new RenderTargetBitmap(target);
         using (var context = result.CreateDrawingContext())

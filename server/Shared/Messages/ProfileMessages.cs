@@ -94,6 +94,37 @@ public sealed record TrackRecordsMessage(IReadOnlyList<TrackRecordEntry> Records
     public static TrackRecordsMessage Read(ref PayloadReader reader) => new(reader.ReadList(TrackRecordEntry.Read));
 }
 
+/// <summary>C→S. Топ трассы: лучшие заезды по времени, по одному на игрока (не больше 100, обычно 10).</summary>
+public sealed record GetTrackTopMessage(string Token, Track Track, int Count) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.GetTrackTop;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteByte((byte)Track);
+        writer.WriteInt32(Count);
+    }
+
+    public static GetTrackTopMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadString(), (Track)reader.ReadByte(), reader.ReadInt32());
+}
+
+/// <summary>S→C. Топ трассы, от самого быстрого. Пустой список — на трассе ещё никто не финишировал.</summary>
+public sealed record TrackTopMessage(Track Track, IReadOnlyList<TrackTopEntry> Entries) : IMessage
+{
+    public PacketType Type => PacketType.TrackTop;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteByte((byte)Track);
+        writer.WriteList(Entries, static (w, item) => item.Write(w));
+    }
+
+    public static TrackTopMessage Read(ref PayloadReader reader) =>
+        new((Track)reader.ReadByte(), reader.ReadList(TrackTopEntry.Read));
+}
+
 /// <summary>S→C. Получено новое достижение.</summary>
 public sealed record AchievementUnlockedMessage(AchievementInfo Achievement) : IMessage
 {

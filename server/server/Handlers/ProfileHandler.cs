@@ -45,6 +45,26 @@ internal sealed class ProfileHandler(
             .ToList()));
     }
 
+    public async ValueTask HandleGetTrackTopAsync(ClientSession session, GetTrackTopMessage message, CancellationToken cancellationToken)
+    {
+        if (!Tracks.IsValid(message.Track))
+        {
+            session.Send(new ErrorMessage(Shared.Protocol.ErrorCode.InvalidRoomSettings, "Трасса от 1 до 6."));
+            return;
+        }
+
+        var count = Math.Clamp(message.Count, 1, MaxTopScores);
+        var top = await scores.GetTrackTopAsync(message.Track, count, cancellationToken);
+        session.Send(new TrackTopMessage(message.Track, top
+            .Select((r, i) => new TrackTopEntry(
+                i + 1,
+                r.UserId,
+                loginProtector.Decrypt(r.LoginEncrypted),
+                r.RaceTimeMs,
+                new DateTimeOffset(r.AchievedAt, TimeSpan.Zero).ToUnixTimeMilliseconds()))
+            .ToList()));
+    }
+
     public async ValueTask HandleGetTopScoresAsync(ClientSession session, GetTopScoresMessage message, CancellationToken cancellationToken)
     {
         var count = Math.Clamp(message.Count, 1, MaxTopScores);

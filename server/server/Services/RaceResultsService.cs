@@ -19,11 +19,14 @@ internal sealed class RaceResultsService(
     {
         var players = standings.Count;
         var results = standings
-            .Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, CalculateCoins(s, players), s.RaceTimeMs))
+            .Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, IsBot(s.UserId) ? 0 : CalculateCoins(s, players), s.RaceTimeMs))
             .ToList();
 
+        // Бот участвует в местах, но его в БД нет — сохраняем только людей.
         await scores.SaveRaceAsync(
-            results.Select(r => new RaceRecord(r.UserId, r.Score, r.Place, players, r.Finished, r.CoinsEarned, track, r.RaceTimeMs)).ToList(),
+            results.Where(r => !IsBot(r.UserId))
+                .Select(r => new RaceRecord(r.UserId, r.Score, r.Place, players, r.Finished, r.CoinsEarned, track, r.RaceTimeMs))
+                .ToList(),
             cancellationToken);
         return results;
     }
@@ -31,7 +34,7 @@ internal sealed class RaceResultsService(
     public async Task GrantAchievementsAsync(IReadOnlyList<RaceResultEntry> results, CancellationToken cancellationToken)
     {
         var players = results.Count;
-        foreach (var result in results.Where(r => r.Finished))
+        foreach (var result in results.Where(r => r.Finished && !IsBot(r.UserId)))
         {
             await achievements.UnlockAsync(result.UserId, AchievementCodes.FirstRace, cancellationToken);
             if (result.Place == 1 && players > 1)
@@ -45,6 +48,8 @@ internal sealed class RaceResultsService(
             }
         }
     }
+
+    private static bool IsBot(long userId) => userId <= 0;
 
     private int CalculateCoins(RaceStanding standing, int players)
     {

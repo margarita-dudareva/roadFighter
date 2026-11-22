@@ -49,6 +49,8 @@ public static class MessageSerializer
             PacketType.OnlinePlayers => OnlinePlayersMessage.Read(ref reader),
             PacketType.FindPlayer => FindPlayerMessage.Read(ref reader),
             PacketType.PlayerFound => PlayerFoundMessage.Read(ref reader),
+            PacketType.GetTrackTop => GetTrackTopMessage.Read(ref reader),
+            PacketType.TrackTop => TrackTopMessage.Read(ref reader),
 
             PacketType.AddFriend => AddFriendMessage.Read(ref reader),
             PacketType.RemoveFriend => RemoveFriendMessage.Read(ref reader),
@@ -80,11 +82,10 @@ public static class MessageSerializer
             PacketType.StartGame => StartGameMessage.Read(ref reader),
             PacketType.GameCountdown => GameCountdownMessage.Read(ref reader),
             PacketType.RaceStarted => RaceStartedMessage.Read(ref reader),
-            PacketType.FinishRace => FinishRaceMessage.Read(ref reader),
             PacketType.RaceResults => RaceResultsMessage.Read(ref reader),
 
-            PacketType.PlayerState => PlayerStateMessage.Read(ref reader),
-            PacketType.OpponentState => OpponentStateMessage.Read(ref reader),
+            PacketType.PlayerInput => PlayerInputMessage.Read(ref reader),
+            PacketType.RaceSnapshot => RaceSnapshotMessage.Read(ref reader),
 
             _ => throw new ProtocolException($"Неизвестный тип пакета 0x{(ushort)packet.Type:X4}."),
         };

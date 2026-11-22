@@ -72,9 +72,13 @@ internal sealed class TestServer : IAsyncDisposable
         });
         services.Configure<GameOptions>(o =>
         {
-            o.TickInterval = TimeSpan.FromMilliseconds(20);
+            // Тик 10 мс при шаге симуляции 1/30 с — заезд идёт в ~3 раза быстрее реального времени,
+            // а короткая трасса (3 куска) проезжается за ~4 с симуляции, то есть за пару секунд теста.
+            o.TickInterval = TimeSpan.FromMilliseconds(10);
             o.CountdownDuration = TimeSpan.FromMilliseconds(100);
-            o.RaceTimeLimit = TimeSpan.FromSeconds(5);
+            o.RaceTimeLimit = TimeSpan.FromSeconds(15);
+            o.TrackPieces = 3;
+            o.QuickMatchBotDelay = Timeout.InfiniteTimeSpan; // в тестах быстрого поиска бот не нужен, кроме специального
             configureGame?.Invoke(o);
         });
         services.AddRoadFighterServer();

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using RoadFighter.Shared.Game;
 
 namespace RoadFighter.Client.Game;
 
@@ -11,12 +12,12 @@ namespace RoadFighter.Client.Game;
 /// </summary>
 public sealed class ScrollingTrack
 {
-    private const float SofteningStartSpeed = PlayerRace.MaxSpeed * 0.7f;
+    private static readonly float SofteningStartSpeed = CarStats.Base.MaxSpeed * 0.7f;
     private const float SofteningOffset = 2f;
     private const double MaxSideOpacity = 0.2;
 
-    private readonly TrackConfig _config;
     private readonly Dictionary<string, Bitmap> _textures = new();
+    private TrackConfig _config;
 
     public ScrollingTrack(TrackConfig config)
     {
@@ -25,12 +26,15 @@ public sealed class ScrollingTrack
             _textures[name] = LoadPiece(name, name == config.FinishTexture);
     }
 
+    /// <summary>Новый заезд на той же теме: картинки те же, но длина трассы (где финиш) может быть другой.</summary>
+    public void Reset(TrackConfig config) => _config = config;
+
     /// <summary>Рисует половину экрана: offsetX — 0 или 320, distance — игрока этой половины.</summary>
     public void Draw(DrawingContext context, int offsetX, float distance, float speed = 0)
     {
         DrawPieces(context, offsetX, distance);
 
-        var strength = Math.Clamp((speed - SofteningStartSpeed) / (PlayerRace.MaxSpeed - SofteningStartSpeed), 0f, 1f);
+        var strength = Math.Clamp((speed - SofteningStartSpeed) / (CarStats.Base.MaxSpeed - SofteningStartSpeed), 0f, 1f);
         if (strength <= 0f)
             return;
 

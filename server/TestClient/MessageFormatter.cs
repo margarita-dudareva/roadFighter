@@ -29,9 +29,13 @@ internal static class MessageFormatter
         RoomLeftMessage m => $"Вы покинули комнату #{m.RoomId}: {m.Reason}",
         RoomInviteMessage m => $"{m.FromLogin} приглашает в комнату #{m.RoomId} «{m.RoomName}»",
         GameCountdownMessage m => $"Комната #{m.RoomId}: старт через {m.Seconds} с...",
-        RaceStartedMessage m => $"Комната #{m.RoomId}: СТАРТ! Лимит {m.TimeLimitSeconds} с, seed {m.Seed}. Финиш: finish <очки>",
+        RaceStartedMessage m => $"Комната #{m.RoomId}: СТАРТ! [{Tracks.Name(m.Track)}, {m.TrackPieces} кусков] лимит {m.TimeLimitSeconds} с, seed {m.Seed}; " +
+                                $"участники: {string.Join(", ", m.Participants.Select(p => p.IsBot ? $"{p.Login} (бот)" : p.Login))}. Ехать: drive [секунды]",
         RoomChatBroadcastMessage m => $"[комната #{m.RoomId}] {m.SenderLogin}: {m.Text}",
-        OpponentStateMessage m => $"Соперник {m.UserId}: {m.Distance:F0} px, x {m.CarX:F0}, {m.Speed:F0} px/c {m.Flags}",
+        RaceSnapshotMessage m => $"Заезд, {m.Tick / (float)Shared.Game.RaceRules.TickRate:F0} c: " +
+                                 string.Join("; ", m.Racers.Select(r =>
+                                     $"{r.UserId}: {r.State.Distance:F0} px, {r.State.Speed:F0} px/c, топливо {r.State.Fuel:F0}, ударов {r.State.Hits} {r.State.Flags}")),
+        TrackTopMessage m => FormatList($"Топ трассы «{Tracks.Name(m.Track)}»", m.Entries, e => $"{e.Rank,3}. {e.Login,-20} {Tracks.FormatTime(e.RaceTimeMs)}"),
         RaceResultsMessage m => FormatList(
             $"Итоги гонки в комнате #{m.RoomId}",
             m.Results,

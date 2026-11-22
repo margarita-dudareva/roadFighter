@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using RoadFighter.Server.Games;
 using RoadFighter.Server.Tests.Infrastructure;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
 
@@ -131,29 +132,36 @@ public class LobbyAndGamesTests
         await alice.WaitForAsync<RaceStartedMessage>();
         await bob.WaitForAsync<RaceStartedMessage>();
 
-        await alice.SendAsync(new FinishRaceMessage(alice.Token, 1500));
-        await bob.SendAsync(new FinishRaceMessage(bob.Token, 800));
+        // Alice едет сразу, Bob — только когда она уже финишировала: победитель известен заранее.
+        await using (alice.StartDriving())
+        await using (bob.StartDriving(RaceInput.None)) // стоит на старте, но шлёт ввод, как настоящий клиент
+        {
+            await RaceHelpers.WaitUntilFinishedAsync(alice);
+        }
 
-        var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
-        Assert.All(results, r => Assert.True(r.RaceTimeMs > 0)); // время измерил сервер
-        Assert.Equal(
-            [
-                new RaceResultEntry(alice.UserId, "Alice", 1, 1500, true, 1500 / 10 + 50),
-                new RaceResultEntry(bob.UserId, "Bob", 2, 800, true, 800 / 10),
-            ],
-            results.Select(r => r with { RaceTimeMs = 0 }));
+        await using (bob.StartDriving())
+        {
+            var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
 
-        await alice.SendAsync(new GetProfileMessage(alice.Token));
-        var profile = await alice.WaitForAsync<ProfileMessage>();
-        Assert.Equal(500 + 200, profile.Coins);
-        Assert.Equal((1500, 1, 1), (profile.BestScore, profile.RacesPlayed, profile.Wins));
-        Assert.Equal(
-            [AchievementCodes.FirstRace, AchievementCodes.FirstWin, AchievementCodes.Score1000],
-            profile.Achievements.Select(a => a.Code).Order());
+            // время, места и очки считает сервер; очки — от времени заезда
+            Assert.Equal([("Alice", 1, true), ("Bob", 2, true)], results.Select(r => (r.Login, r.Place, r.Finished)));
+            Assert.True(results[0].RaceTimeMs < results[1].RaceTimeMs);
+            Assert.All(results, r => Assert.Equal(RaceRules.ScoreFor(r.RaceTimeMs / 1000f), r.Score, tolerance: 1));
+            Assert.Equal(results[0].Score / 10 + 50, results[0].CoinsEarned);
+            Assert.Equal(results[1].Score / 10, results[1].CoinsEarned);
 
-        await bob.SendAsync(new GetTopScoresMessage(bob.Token, 10));
-        var top = (await bob.WaitForAsync<TopScoresMessage>()).Entries;
-        Assert.Equal([("Alice", 1500), ("Bob", 800)], top.Select(e => (e.Login, e.Score)));
+            await alice.SendAsync(new GetProfileMessage(alice.Token));
+            var profile = await alice.WaitForAsync<ProfileMessage>();
+            Assert.Equal(500 + results[0].CoinsEarned, profile.Coins);
+            Assert.Equal((results[0].Score, 1, 1), (profile.BestScore, profile.RacesPlayed, profile.Wins));
+            Assert.Equal(
+                [AchievementCodes.FirstRace, AchievementCodes.FirstWin, AchievementCodes.Score1000],
+                profile.Achievements.Select(a => a.Code).Order());
+
+            await bob.SendAsync(new GetTopScoresMessage(bob.Token, 10));
+            var top = (await bob.WaitForAsync<TopScoresMessage>()).Entries;
+            Assert.Equal(["Alice", "Bob"], top.Select(e => e.Login));
+        }
     }
 
     [Fact]
@@ -174,18 +182,26 @@ public class LobbyAndGamesTests
         await alice.WaitForAsync<RoomStateMessage>(s => s.Players.Count == 2);
 
         await alice.SendAsync(new StartGameMessage(alice.Token));
-        await alice.WaitForAsync<RaceStartedMessage>();
+        var started = await alice.WaitForAsync<RaceStartedMessage>();
+        Assert.Equal(Track.Forest, started.Track);
         await bob.WaitForAsync<RaceStartedMessage>();
-        await alice.SendAsync(new FinishRaceMessage(alice.Token, 100));
-        await alice.WaitForAsync<AckMessage>();
-        await Task.Delay(300);
-        await bob.SendAsync(new FinishRaceMessage(bob.Token, 900));
-        var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
-        var aliceTime = results.Single(r => r.Login == "Alice").RaceTimeMs;
-        var bobTime = results.Single(r => r.Login == "Bob").RaceTimeMs;
-        Assert.True(bobTime >= aliceTime + 250);
 
-        // Рекорд трассы — самое быстрое время, даже если по очкам Alice проиграла.
+        await using (alice.StartDriving())
+        await using (bob.StartDriving(RaceInput.None)) // стоит на старте, но шлёт ввод, как настоящий клиент
+        {
+            await RaceHelpers.WaitUntilFinishedAsync(alice);
+        }
+
+        int aliceTime;
+        await using (bob.StartDriving())
+        {
+            var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
+            aliceTime = results.Single(r => r.Login == "Alice").RaceTimeMs;
+            var bobTime = results.Single(r => r.Login == "Bob").RaceTimeMs;
+            Assert.True(bobTime > aliceTime);
+        }
+
+        // Рекорд трассы — самое быстрое время.
         await bob.SendAsync(new GetTrackRecordsMessage(bob.Token));
         var record = Assert.Single((await bob.WaitForAsync<TrackRecordsMessage>()).Records);
         Assert.Equal((Track.Forest, "Alice", aliceTime), (record.Track, record.Login, record.RaceTimeMs));
@@ -291,10 +307,17 @@ public class LobbyAndGamesTests
             await Task.Delay(200);
             Assert.All(rooms.Zip(ticksBefore), x => Assert.True(x.First.Ticks > x.Second));
 
-            // Каждая комната подводит свои итоги независимо.
-            await Task.WhenAll(players.Select((p, i) => p.SendAsync(new FinishRaceMessage(p.Token, 100 * (i + 1))).AsTask()));
+            // Каждая комната ведёт свой заезд и подводит свои итоги независимо.
+            var drivers = players.Select(p => p.StartDriving()).ToList();
             var results = await Task.WhenAll(players.Select(p => p.WaitForAsync<RaceResultsMessage>()));
-            Assert.Equal(["RacerA2", "RacerB2"], results.Select(r => r.Results[0].Login).Distinct().Order());
+            foreach (var driver in drivers)
+            {
+                await driver.DisposeAsync();
+            }
+
+            Assert.Equal(["RacerA1", "RacerA2"], results[0].Results.Select(r => r.Login).Order());
+            Assert.Equal(["RacerB1", "RacerB2"], results[2].Results.Select(r => r.Login).Order());
+            Assert.All(results, r => Assert.All(r.Results, entry => Assert.True(entry.Finished)));
         }
         finally
         {
@@ -303,9 +326,9 @@ public class LobbyAndGamesTests
     }
 
     [Fact]
-    public async Task StartGame_RequiresHostAndTwoPlayers()
+    public async Task StartGame_RequiresHostAndTwoPlayers_WhenBotsAreOff()
     {
-        await using var server = await TestServer.StartAsync();
+        await using var server = await TestServer.StartAsync(configureGame: o => o.BotsEnabled = false);
         using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
         using var bob = await TestClient.ConnectAndRegisterAsync(server, "Bob");
         var room = await CreateRoomAsync(alice, "solo", 2);
@@ -364,9 +387,11 @@ public class LobbyAndGamesTests
         await alice.WaitForAsync<RaceStartedMessage>();
         bob.Connection.Abort();
 
-        await alice.SendAsync(new FinishRaceMessage(alice.Token, 300));
-        var result = Assert.Single((await alice.WaitForAsync<RaceResultsMessage>()).Results);
-        Assert.Equal(("Alice", 1, true), (result.Login, result.Place, result.Finished));
+        await using (alice.StartDriving())
+        {
+            var result = Assert.Single((await alice.WaitForAsync<RaceResultsMessage>()).Results);
+            Assert.Equal(("Alice", 1, true), (result.Login, result.Place, result.Finished));
+        }
     }
 
     private static async Task<RoomInfo> CreateRoomAsync(TestClient host, string name, byte maxPlayers, bool isPrivate = false)

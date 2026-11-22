@@ -22,9 +22,8 @@ public sealed class RacePresenter
         _game = game;
 
         _server.MessageReceived += OnMessage;
-        _game.LocalStateReady += state =>
-            Send(new PlayerStateMessage(_server.Token, state.Distance, state.CarX, state.Speed, state.Flags));
-        _game.LocalFinished += score => Send(new FinishRaceMessage(_server.Token, score));
+        // клиент сообщает только ввод; где машина, финиш и время — решает сервер
+        _game.InputsReady += (firstSeq, inputs) => Send(new PlayerInputMessage(_server.Token, firstSeq, inputs));
         _game.CloseRequested += Close;
         chat.MessageAdded += message => _game.AddChatLine($"{message.SenderLogin}: {message.Text}");
         chat.NoticeShown += text => _game.AddChatLine(text);
@@ -77,11 +76,13 @@ public sealed class RacePresenter
             case RaceStartedMessage started:
                 if (!_game.IsRaceInProgress)
                     ShowCountdown(0); // отсчёт пропустили (например, он нулевой) — всё равно готовим поле
-                _game.StartRace(started.Seed, _roomTrack);
+                var myId = _server.Session?.UserId ?? 0;
+                _opponentId = started.Participants.FirstOrDefault(p => p.UserId != myId)?.UserId ?? 0;
+                _game.StartRace(started, myId);
                 break;
 
-            case OpponentStateMessage opponent when opponent.UserId == _opponentId:
-                _game.ApplyOpponent(opponent);
+            case RaceSnapshotMessage snapshot:
+                _game.ApplySnapshot(snapshot);
                 break;
 
             case RaceResultsMessage results:

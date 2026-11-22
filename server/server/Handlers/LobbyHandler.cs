@@ -6,7 +6,7 @@ using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Server.Handlers;
 
-/// <summary>Лобби: список комнат, создание/вход/выход, быстрый поиск, чат комнаты, старт, состояние машин и финиш гонки.</summary>
+/// <summary>Лобби: список комнат, создание/вход/выход, быстрый поиск, чат комнаты, старт гонки и ввод игроков.</summary>
 internal sealed class LobbyHandler(GameManager games)
 {
     public void HandleListRooms(ClientSession session) =>
@@ -63,18 +63,9 @@ internal sealed class LobbyHandler(GameManager games)
         SendIfError(session, room is null ? NotInRoom() : room.SetTrack(user.UserId, message.Track));
     }
 
-    public void HandleFinishRace(ClientSession session, AuthenticatedUser user, FinishRaceMessage message)
-    {
-        var room = games.GetRoomOf(user.UserId);
-        var error = room is null ? NotInRoom() : room.Finish(user.UserId, message.Score);
-        session.Send(error is not null
-            ? error.ToMessage()
-            : new AckMessage(PacketType.FinishRace, "Финиш засчитан, ждём остальных."));
-    }
-
-    /// <summary>Состояние машины — соперникам по комнате. Ответа нет ни при успехе, ни при ошибке.</summary>
-    public void HandlePlayerState(AuthenticatedUser user, PlayerStateMessage message) =>
-        games.GetRoomOf(user.UserId)?.RelayState(user.UserId, message);
+    /// <summary>Ввод игрока — в симуляцию его комнаты. Ответа нет ни при успехе, ни при ошибке.</summary>
+    public void HandlePlayerInput(AuthenticatedUser user, PlayerInputMessage message) =>
+        games.GetRoomOf(user.UserId)?.ApplyInput(user.UserId, message);
 
     public void HandleRoomChat(ClientSession session, AuthenticatedUser user, RoomChatMessage message)
     {

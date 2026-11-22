@@ -123,6 +123,43 @@ internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
         return result;
     }
 
+    /// <summary>
+    /// Топ трассы: лучшее время каждого игрока на ней, от самого быстрого. При равном времени выше тот,
+    /// кто показал его раньше.
+    /// </summary>
+    public async Task<IReadOnlyList<TrackRecord>> GetTrackTopAsync(Track track, int count, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT best.user_id, u.login_encrypted, best.race_time_ms, best.achieved_at
+            FROM (
+                SELECT DISTINCT ON (user_id) user_id, race_time_ms, achieved_at
+                FROM scores
+                WHERE track = @track AND race_time_ms > 0
+                ORDER BY user_id, race_time_ms, achieved_at
+            ) best
+            JOIN users u ON u.id = best.user_id
+            ORDER BY best.race_time_ms, best.achieved_at
+            LIMIT @count
+            """);
+        command.Parameters.AddWithValue("track", (short)track);
+        command.Parameters.AddWithValue("count", count);
+
+        var result = new List<TrackRecord>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            result.Add(new TrackRecord(
+                track,
+                reader.GetInt64(0),
+                reader.GetFieldValue<byte[]>(1),
+                reader.GetInt32(2),
+                reader.GetDateTime(3)));
+        }
+
+        return result;
+    }
+
     public async Task<PlayerStats> GetStatsAsync(long userId, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(

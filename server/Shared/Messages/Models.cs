@@ -191,6 +191,22 @@ public sealed record TrackRecordEntry(Track Track, long UserId, string Login, in
         new((Track)reader.ReadByte(), reader.ReadInt64(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt64());
 }
 
+/// <summary>Строка топа трассы: место, игрок и его лучшее время на этой трассе.</summary>
+public sealed record TrackTopEntry(int Rank, long UserId, string Login, int RaceTimeMs, long AchievedAtUnixMs)
+{
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt32(Rank);
+        writer.WriteInt64(UserId);
+        writer.WriteString(Login);
+        writer.WriteInt32(RaceTimeMs);
+        writer.WriteInt64(AchievedAtUnixMs);
+    }
+
+    public static TrackTopEntry Read(ref PayloadReader reader) =>
+        new(reader.ReadInt32(), reader.ReadInt64(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt64());
+}
+
 /// <summary>Заявка в друзья: от кого она пришла.</summary>
 public sealed record FriendRequestInfo(long FromUserId, string FromLogin)
 {

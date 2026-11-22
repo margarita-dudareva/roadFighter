@@ -5,20 +5,20 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client.Game;
 
-/// <summary>Состояние своей машины для отправки на сервер.</summary>
-public readonly record struct RacerSnapshot(float Distance, float CarX, float Speed, RacerFlags Flags);
-
 /// <summary>
 /// Игровое поле: холст 640×360, растянутый на всё окно (с сохранением пропорций 16:9) без сглаживания,
-/// чёрные полосы только если окно не 16:9. Слева — своя машина, справа — соперник (его состояние приходит по сети).
+/// чёрные полосы только если окно не 16:9. Слева — своя машина, справа — соперник или бот.
 /// Управление: стрелки или WASD, Enter — написать в чат комнаты.
 /// <para>
-/// Сетевой заезд: <see cref="ShowCountdown"/> → <see cref="StartRace"/> (seed от сервера) → <see cref="ShowResults"/>.
-/// Поток машин и грязь строятся из seed, а по времени заезда машины едут одинаково у обоих игроков.
+/// Сетевой заезд: <see cref="ShowCountdown"/> → <see cref="StartRace"/> → снапшоты (<see cref="ApplySnapshot"/>) →
+/// <see cref="ShowResults"/>. Сервер — источник истины: клиент только шлёт ввод (<see cref="InputsReady"/>) и, чтобы
+/// управление откликалось сразу, предсказывает свою машину той же физикой из Shared, сверяясь со снапшотами.
+/// Симуляция идёт фиксированным тиком <see cref="RaceRules.TickRate"/> раз в секунду, как на сервере.
 /// </para>
 /// Локальная тренировка — <see cref="StartOffline"/>: одиночный заезд или двое за одной клавиатурой, R — заново.
 /// </summary>
@@ -26,8 +26,10 @@ public sealed class GameView : Control
 {
     private enum Phase { Idle, Countdown, Racing, Results, Offline }
 
-    /// <summary>Как часто отправлять своё состояние на сервер, с (20 раз в секунду).</summary>
-    private const double StateSendInterval = 0.05;
+    /// <summary>Сколько последних вводов класть в каждый пакет (повтор на случай потерь).</summary>
+    private const int InputsPerPacket = 3;
+    /// <summary>Насколько клиент может убежать вперёд сервера, тиков (дальше — придерживаем).</summary>
+    private const int MaxTicksAhead = 15;
     /// <summary>Сколько секунд после старта висит надпись «СТАРТ!».</summary>
     private const double GoBannerSeconds = 1;
     private const int ChatLinesShown = 5;
@@ -35,25 +37,30 @@ public sealed class GameView : Control
 
     private static readonly IBrush ShadeBrush = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0));
     private static readonly IBrush ChatBrush = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
+    private static readonly IBrush FuelBrush = new SolidColorBrush(Color.Parse("#F5B642"));
+    private static readonly IBrush FuelLowBrush = new SolidColorBrush(Color.Parse("#E0533D"));
 
     private readonly HashSet<Key> _pressed = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly RemoteRacer _opponent = new();
     private readonly List<(string Text, double Time)> _chat = new();
     private ScrollingTrack? _track;
     private DecorRenderer? _decor;
     private ObstacleRenderer? _obstacleRenderer;
     private TrafficRenderer? _traffic;
+    private TrackConfig? _config;
     private RaceWorld? _world;
-    private PlayerRace? _me;
-    private PlayerRace? _offlineSecond;
+    private PredictedRacer? _me;
+    private PredictedRacer? _offlineSecond;
+    private RemoteRacer? _opponent;
+    private long _myUserId;
+    private long _opponentId;
     private Phase _phase;
     private Track _offlineTrack;
     private double _countdownEnd;
     private double _raceStart;
-    private float _resultsTime;
-    private double _lastStateSent;
-    private bool _finishReported;
+    private int _tick;
+    private int _serverTick;
+    private double _accumulator;
     private string _myName = string.Empty;
     private string _opponentName = string.Empty;
     private bool _opponentLeft;
@@ -70,11 +77,8 @@ public sealed class GameView : Control
         LostFocus += (_, _) => _pressed.Clear();
     }
 
-    /// <summary>Своё состояние — пора отправить на сервер (~20 раз в секунду, только во время заезда).</summary>
-    public event Action<RacerSnapshot>? LocalStateReady;
-
-    /// <summary>Своя машина пересекла финиш; аргумент — очки за заезд.</summary>
-    public event Action<int>? LocalFinished;
+    /// <summary>Пора отправить ввод на сервер (каждый тик заезда): номер первого ввода и сами вводы.</summary>
+    public event Action<int, byte[]>? InputsReady;
 
     /// <summary>Нажат Enter во время заезда — открыть строку ввода чата.</summary>
     public event Action? ChatInputRequested;
@@ -87,7 +91,10 @@ public sealed class GameView : Control
 
     private double Now => _clock.Elapsed.TotalSeconds;
 
-    /// <summary>Сервер начал отсчёт: обе машины на старте, ехать пока нельзя.</summary>
+    /// <summary>Время заезда для потока машин: тик симуляции плюс доля до следующего (для плавности).</summary>
+    private float WorldTime => (float)((_tick + _accumulator / RaceRules.TickSeconds) * RaceRules.TickSeconds);
+
+    /// <summary>Сервер начал отсчёт: машины на старте, ехать пока нельзя.</summary>
     public void ShowCountdown(int seconds, string myName, string opponentName, Track track = Track.Suburbs)
     {
         _myName = myName;
@@ -99,21 +106,43 @@ public sealed class GameView : Control
         Begin();
     }
 
-    /// <summary>Старт заезда. Трасса строится из <paramref name="seed"/> — он одинаковый у всех игроков комнаты.</summary>
-    public void StartRace(int seed, Track track = Track.Suburbs)
+    /// <summary>Старт заезда: трасса из seed и длины от сервера, участники — тоже от сервера (среди них может быть бот).</summary>
+    public void StartRace(RaceStartedMessage started, long myUserId)
     {
-        NewRace(TrackProfiles.Create(track, seed));
+        _myUserId = myUserId;
+        var me = started.Participants.FirstOrDefault(p => p.UserId == myUserId);
+        var opponent = started.Participants.FirstOrDefault(p => p.UserId != myUserId);
+        _opponentId = opponent?.UserId ?? 0;
+        if (me is not null)
+            _myName = me.Login;
+        if (opponent is not null)
+            _opponentName = opponent.IsBot ? $"{opponent.Login} (компьютер)" : opponent.Login;
+
+        NewRace(TrackProfiles.Create(started.Track, started.Seed, started.TrackPieces),
+            me?.Stats ?? CarStats.Base, opponent?.Stats ?? CarStats.Base);
         _raceStart = Now;
-        _lastStateSent = 0;
-        _finishReported = false;
         _phase = Phase.Racing;
         Begin();
     }
 
-    public void ApplyOpponent(OpponentStateMessage state)
+    /// <summary>Снапшот сервера: своя машина сверяется с предсказанием, соперник — подтягивается к присланному.</summary>
+    public void ApplySnapshot(RaceSnapshotMessage snapshot)
     {
-        if (_phase == Phase.Racing)
-            _opponent.Apply(state.Distance, state.CarX, state.Speed, state.Flags);
+        if (_phase != Phase.Racing || _me is null)
+            return;
+
+        // клиент должен идти чуть впереди сервера: отстал — догоняем
+        if (_tick < snapshot.Tick)
+            _tick = snapshot.Tick;
+
+        foreach (var racer in snapshot.Racers)
+        {
+            if (racer.UserId == _myUserId)
+                _me.Reconcile(racer);
+            else if (racer.UserId == _opponentId)
+                _opponent?.Apply(racer.State);
+        }
+        _serverTick = snapshot.Tick;
     }
 
     public void SetOpponentLeft() => _opponentLeft = true;
@@ -122,12 +151,11 @@ public sealed class GameView : Control
     public void ShowResults(IReadOnlyList<string> lines)
     {
         _results = lines;
-        _resultsTime = (float)(Now - _raceStart); // поток машин замирает вместе с машинами игроков
         _phase = Phase.Results;
         InvalidateVisual();
     }
 
-    /// <summary>Локальный заезд для одного игрока или двоих.</summary>
+    /// <summary>Локальный заезд для одного игрока или двоих (без сервера — физика та же, из Shared).</summary>
     public void StartOffline(Track track = Track.Suburbs, bool solo = false)
     {
         _offlineTrack = track;
@@ -136,7 +164,7 @@ public sealed class GameView : Control
         _opponentLeft = false;
         NewRace(TrackProfiles.Create(track, Environment.TickCount));
         if (!solo)
-            _offlineSecond = new PlayerRace(_world!, _me!.ObstaclePositions.Obstacles);
+            _offlineSecond = new PredictedRacer(_world!, CarStats.Base);
         _raceStart = Now;
         _phase = Phase.Offline;
         Begin();
@@ -158,9 +186,9 @@ public sealed class GameView : Control
         InvalidateVisual();
     }
 
-    private void NewRace(TrackConfig config)
+    private void NewRace(TrackConfig config, CarStats? myStats = null, CarStats? opponentStats = null)
     {
-        if (_world?.Config.Theme != config.Theme)
+        if (_config?.Theme != config.Theme)
         {
             _track = new ScrollingTrack(config);
             _traffic = new TrafficRenderer(config);
@@ -169,14 +197,18 @@ public sealed class GameView : Control
         }
         else
         {
+            _track!.Reset(config);
             _decor!.Reset(config);
         }
 
-        _world = _traffic!.CreateWorld(config);
-        var obstacles = ObstacleSpawner.Generate(config, _obstacleRenderer!.Sprites, config.Seed);
-        _me = new PlayerRace(_world, obstacles);
+        _config = config;
+        _world = new RaceWorld(config.Layout, config.Seed);
+        _me = new PredictedRacer(_world, myStats ?? CarStats.Base);
+        _opponent = new RemoteRacer(_world, opponentStats ?? CarStats.Base);
         _offlineSecond = null;
-        _opponent.Reset(obstacles, config.PlayerStartX);
+        _tick = 0;
+        _serverTick = 0;
+        _accumulator = 0;
         _results = [];
     }
 
@@ -199,36 +231,47 @@ public sealed class GameView : Control
             return;
         }
 
-        var dt = _lastFrame is { } last ? (float)Math.Clamp((now - last).TotalSeconds, 0, 0.05) : 0f;
+        var dt = _lastFrame is { } last ? Math.Clamp((now - last).TotalSeconds, 0, 0.25) : 0;
         _lastFrame = now;
-        var time = (float)(Now - _raceStart);
 
-        switch (_phase)
+        if (_phase is Phase.Racing or Phase.Offline)
         {
-            case Phase.Racing:
-                _me!.Update(dt, ReadSoloInput(), time);
-                _opponent.Update(dt);
-                if (Now - _lastStateSent >= StateSendInterval)
-                {
-                    _lastStateSent = Now;
-                    LocalStateReady?.Invoke(new RacerSnapshot(_me.Distance, _me.CarX, _me.Speed, _me.Flags));
-                }
-                if (_me.Finished && !_finishReported)
-                {
-                    _finishReported = true;
-                    LocalFinished?.Invoke(_me.Score);
-                }
-                break;
+            // фиксированный шаг, как на сервере: за кадр — столько тиков, сколько накопилось времени
+            _accumulator += dt;
+            while (_accumulator >= RaceRules.TickSeconds)
+            {
+                _accumulator -= RaceRules.TickSeconds;
+                if (_phase == Phase.Racing && _tick - _serverTick > MaxTicksAhead && _serverTick > 0)
+                    continue; // слишком убежали вперёд сервера — ждём его
+                SimulateTick();
+            }
 
-            case Phase.Offline:
-                var input = _offlineSecond is null ? ReadSoloInput() : ReadInput(Key.Up, Key.Down, Key.Left, Key.Right);
-                _me!.Update(dt, input, time);
-                _offlineSecond?.Update(dt, ReadInput(Key.W, Key.S, Key.A, Key.D), time);
-                break;
+            var alpha = (float)(_accumulator / RaceRules.TickSeconds);
+            _me?.SetFrameAlpha(alpha);
+            _offlineSecond?.SetFrameAlpha(alpha);
+            _opponent?.Update((float)dt);
         }
 
         InvalidateVisual();
         top.RequestAnimationFrame(Tick);
+    }
+
+    private void SimulateTick()
+    {
+        var time = _tick * RaceRules.TickSeconds;
+        if (_phase == Phase.Racing)
+        {
+            _me!.Step(ReadSoloInput(), time);
+            var (firstSeq, inputs) = _me.RecentInputs(InputsPerPacket);
+            InputsReady?.Invoke(firstSeq, inputs);
+        }
+        else
+        {
+            var input = _offlineSecond is null ? ReadSoloInput() : ReadInput(Key.Up, Key.Down, Key.Left, Key.Right);
+            _me!.Step(input, time);
+            _offlineSecond?.Step(ReadInput(Key.W, Key.S, Key.A, Key.D), time);
+        }
+        _tick++;
     }
 
     private RaceInput ReadSoloInput() => ReadInput(Key.Up, Key.Down, Key.Left, Key.Right, Key.W, Key.S, Key.A, Key.D);
@@ -281,12 +324,7 @@ public sealed class GameView : Control
         var scale = Math.Min(Bounds.Width / screenWidth, Bounds.Height / TrackConfig.ScreenHeight);
         var x = (Bounds.Width - screenWidth * scale) / 2;
         var y = (Bounds.Height - TrackConfig.ScreenHeight * scale) / 2;
-        var time = _phase switch
-        {
-            Phase.Racing or Phase.Offline => (float)(Now - _raceStart),
-            Phase.Results => _resultsTime,
-            _ => 0f,
-        };
+        var time = WorldTime;
 
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x, y)))
         using (context.PushClip(new Rect(0, 0, screenWidth, TrackConfig.ScreenHeight)))
@@ -294,7 +332,7 @@ public sealed class GameView : Control
             DrawHalf(context, 0, _me, _myName, time);
             if (!solo)
             {
-                DrawHalf(context, TrackConfig.HalfWidth, (IRacerView?)_offlineSecond ?? _opponent, _opponentName, time);
+                DrawHalf(context, TrackConfig.HalfWidth, (IRacerView?)_offlineSecond ?? _opponent!, _opponentName, time);
                 context.FillRectangle(Brushes.Black, new Rect(TrackConfig.HalfWidth - 1, 0, 2, TrackConfig.ScreenHeight));
             }
 
@@ -308,24 +346,32 @@ public sealed class GameView : Control
         }
     }
 
-    /// <summary>Рисует дорогу, декор, препятствия, поток машин, машину игрока и HUD.</summary>
+    /// <summary>Рисует дорогу, грязь, декор, препятствия, поток машин, машину игрока и HUD (скорость, время, топливо).</summary>
     private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time)
     {
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
         _track!.Draw(context, offsetX, racer.Distance, racer.Speed);
         _traffic!.DrawMud(context, offsetX, racer.Distance, _world!);
         _decor!.Draw(context, offsetX, racer.Distance);
-        var own = racer as PlayerRace;
-        _obstacleRenderer!.Draw(context, offsetX, racer.Distance, own?.ObstaclePositions ?? _opponent.ObstaclePositions);
-        _traffic.DrawTraffic(context, offsetX, racer.Distance, _world!, time);
-        _traffic.DrawPlayer(context, offsetX, racer, Now);
+        _obstacleRenderer!.Draw(context, offsetX, racer.Distance, _world!.Obstacles, racer.ObstacleX);
+        _traffic.DrawTraffic(context, offsetX, racer.Distance, _world, time);
+        _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now);
 
-        // своё время — точное (PlayerRace), у соперника — общее время заезда
-        var status = racer.Flags.HasFlag(RacerFlags.Finished)
-            ? own is not null ? $"ФИНИШ {own.RaceTime:F2} c" : "ФИНИШ"
-            : $"{racer.Speed / PlayerRace.MaxSpeed * 100:F0}%  {own?.RaceTime ?? time:F1} c";
+        var status = racer.Flags.HasFlag(RacerFlags.Finished) ? $"ФИНИШ {racer.RaceTime:F2} c"
+            : racer.Flags.HasFlag(RacerFlags.OutOfFuel) ? "СОШЁЛ — кончилось топливо"
+            : $"{racer.Speed / racer.MaxSpeed * 100:F0}%  {racer.RaceTime:F1} c";
         DrawText(context, name, offsetX + 6, 4, 12, Brushes.White);
         DrawText(context, status, offsetX + 6, 20, 14, Brushes.White);
+        DrawFuel(context, offsetX + 6, 40, racer);
+    }
+
+    /// <summary>Полоска топлива: краснеет, когда остаётся меньше четверти бака.</summary>
+    private static void DrawFuel(DrawingContext context, double x, double y, IRacerView racer)
+    {
+        const double width = 60, height = 5;
+        var share = racer.FuelCapacity > 0 ? Math.Clamp(racer.Fuel / racer.FuelCapacity, 0, 1) : 0;
+        context.FillRectangle(ShadeBrush, new Rect(x, y, width, height));
+        context.FillRectangle(share < 0.25 ? FuelLowBrush : FuelBrush, new Rect(x, y, width * share, height));
     }
 
     /// <summary>Отсчёт «3, 2, 1» до старта и «СТАРТ!» в первую секунду заезда.</summary>

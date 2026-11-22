@@ -1,0 +1,422 @@
+using RoadFighter.Shared.Serialization;
+
+namespace RoadFighter.Shared.Game;
+
+/// <summary>Что сейчас происходит с машиной — по этим флагам её рисуют.</summary>
+[Flags]
+public enum RacerFlags : byte
+{
+    None = 0,
+    /// <summary>Машину крутит после удара о другую машину.</summary>
+    Spinning = 1,
+    /// <summary>Машину заносит на грязи.</summary>
+    Skidding = 2,
+    /// <summary>Неуязвимость после удара (машина мигает).</summary>
+    Blinking = 4,
+    Finished = 8,
+    /// <summary>Кончилось топливо: машина остановилась и сошла с дистанции.</summary>
+    OutOfFuel = 16,
+}
+
+/// <summary>
+/// Машина одного игрока в заезде: управление и физика. Только логика, без отрисовки. Шаг — фиксированный
+/// (<see cref="RaceRules.TickSeconds"/>), поэтому сервер и клиент с одинаковым вводом получают одинаковый результат.
+/// <para>
+/// Столкновения (как в Road Fighter): удар носом или в корму — машину закручивает, отбрасывает вбок и резко
+/// тормозит; касание боком — короткий занос и отброс в сторону. После удара машина полторы секунды мигает
+/// и неуязвима. Грязь — занос в сторону: руль слушается хуже, скорость падает. Препятствие (авария, пешеход,
+/// лесовоз) — скорость падает вдвое и три секунды не разгоняется выше половины.
+/// Топливо тратится на пройденный путь и при каждом ударе; кончилось — машина катится до остановки и сходит.
+/// </para>
+/// </summary>
+public sealed class Racer
+{
+    private const float Dt = RaceRules.TickSeconds;
+
+    public const float BrakeDeceleration = 320f;
+    public const float CoastDeceleration = 50f;
+    /// <summary>Торможение после финиша: от максимальной скорости машина проедет ещё около 200 пикселей.</summary>
+    public const float FinishBrakeDeceleration = 320f;
+
+    // Препятствие
+    public const float SlowdownSpeedFactor = 0.5f;
+    public const float SlowdownDuration = 3f;
+
+    // Удар о машину потока
+    public const float SpinDuration = 0.8f;
+    public const float SideSpinDuration = 0.35f;
+    public const float SpinDeceleration = 200f;
+    public const float FrontKick = 110f;
+    public const float SideKick = 140f;
+    public const float SideHitSpeedFactor = 0.8f;
+    public const float RearEndSpeedFactor = 0.5f;
+    public const float HeadOnSpeedFactor = 0.15f;
+    public const float BlinkDuration = 1.5f;
+    public const float LateralDamping = 5f;
+
+    // Бордюр
+    public const float EdgeHitMinVelocity = 40f;
+    public const float EdgeBounce = 0.3f;
+    public const float EdgeSpeedFactor = 0.85f;
+
+    // Грязь
+    public const float SkidDuration = 0.7f;
+    public const float SkidDrift = 80f;
+    public const float SkidSteerFactor = 0.35f;
+    public const float SkidSpeedFactor = 0.8f;
+    public const float SkidMaxSpeedFactor = 0.6f;
+    public const int MudInset = 4;
+
+    // Топливо: тратится на пройденный путь (вся трасса ~45 единиц) и на каждый удар.
+    // Расход по пути, а не по времени, — чтобы медленная трасса с плотным потоком не «съедала» бак у аккуратного водителя.
+    public const float FuelPer1000Px = 4.2f;
+    public const float FuelPerHit = 3f;
+
+    private readonly RaceWorld _world;
+    private readonly List<TrafficCar> _cars = new();
+    private readonly List<MudPatch> _mud = new();
+    private readonly float[] _obstacleX;
+    private readonly bool[] _obstacleHit;
+    private float _velX;
+    private float _slowdownRemaining;
+    private int _skidDir;
+    private int _lastMudId;
+
+    public Racer(RaceWorld world, CarStats stats)
+    {
+        _world = world;
+        Stats = stats;
+        _obstacleX = new float[world.Obstacles.Count];
+        _obstacleHit = new bool[world.Obstacles.Count];
+        Reset();
+    }
+
+    public RaceWorld World => _world;
+    public CarStats Stats { get; }
+    public float Distance { get; private set; }
+    public float Speed { get; private set; }
+    /// <summary>X центра машины внутри своей половины экрана.</summary>
+    public float CarX { get; private set; }
+    public bool Finished { get; private set; }
+    public bool OutOfFuel { get; private set; }
+    /// <summary>Финишировал или сошёл — управлять машиной больше нельзя.</summary>
+    public bool IsDone => Finished || OutOfFuel;
+    /// <summary>Время заезда в секундах (по тикам симуляции); после финиша не меняется.</summary>
+    public float RaceTime { get; private set; }
+    public float Fuel { get; private set; }
+    /// <summary>Удары о машины потока.</summary>
+    public int Hits { get; private set; }
+    /// <summary>Заносы на грязи.</summary>
+    public int Skids { get; private set; }
+    public float SpinTime { get; private set; }
+    public float SkidTime { get; private set; }
+    public float BlinkTime { get; private set; }
+    public int Score => RaceRules.ScoreFor(RaceTime);
+
+    public RacerFlags Flags =>
+        (SpinTime > 0 ? RacerFlags.Spinning : 0)
+        | (SkidTime > 0 ? RacerFlags.Skidding : 0)
+        | (BlinkTime > 0 ? RacerFlags.Blinking : 0)
+        | (Finished ? RacerFlags.Finished : 0)
+        | (OutOfFuel ? RacerFlags.OutOfFuel : 0);
+
+    public float CarBottom => RaceRules.CarBottom(Distance);
+
+    /// <summary>Положение препятствия <paramref name="index"/> для этой машины: пешеходы идут, когда она подъезжает.</summary>
+    public float ObstacleX(int index) => _obstacleX[index];
+
+    public void Reset()
+    {
+        Distance = RaceRules.StartDistance;
+        Speed = 0;
+        CarX = _world.Layout.PlayerStartX;
+        Finished = OutOfFuel = false;
+        RaceTime = 0;
+        Fuel = Stats.FuelCapacity;
+        Hits = Skids = 0;
+        SpinTime = SkidTime = BlinkTime = 0;
+        _velX = 0;
+        _slowdownRemaining = 0;
+        _skidDir = 0;
+        _lastMudId = -1;
+        for (var i = 0; i < _obstacleX.Length; i++)
+        {
+            _obstacleX[i] = _world.Obstacles[i].Placement.StartX;
+            _obstacleHit[i] = false;
+        }
+    }
+
+    /// <summary>Один тик физики.</summary>
+    /// <param name="time">Время от старта заезда — по нему стоят машины потока (у всех одинаково).</param>
+    public void Step(RaceInput input, float time)
+    {
+        SpinTime = Math.Max(0, SpinTime - Dt);
+        SkidTime = Math.Max(0, SkidTime - Dt);
+        BlinkTime = Math.Max(0, BlinkTime - Dt);
+
+        if (IsDone)
+        {
+            // после финиша (или без топлива) управление отключено: машина катится и плавно тормозит до остановки
+            Speed = Math.Max(0, Speed - FinishBrakeDeceleration * Dt);
+            MoveSideways(0);
+            Distance += Speed * Dt;
+            return;
+        }
+
+        RaceTime += Dt;
+        var spinning = SpinTime > 0;
+        var skidding = SkidTime > 0;
+        var throttle = input.Throttle && !spinning && Fuel > 0;
+
+        var slowdownTime = Math.Min(Dt, _slowdownRemaining);
+        if (throttle)
+        {
+            if (slowdownTime > 0)
+                Speed = Math.Min(Speed + Stats.Acceleration * slowdownTime, Stats.MaxSpeed * SlowdownSpeedFactor);
+            Speed += Stats.Acceleration * (Dt - slowdownTime);
+        }
+        else
+        {
+            Speed -= (input.Brake ? BrakeDeceleration : CoastDeceleration) * Dt;
+        }
+        if (spinning) Speed -= SpinDeceleration * Dt;
+        if (skidding && Speed > Stats.MaxSpeed * SkidMaxSpeedFactor)
+            Speed = Math.Max(Stats.MaxSpeed * SkidMaxSpeedFactor, Speed - BrakeDeceleration * Dt);
+        Speed = Math.Clamp(Speed, 0, Stats.MaxSpeed);
+        _slowdownRemaining -= slowdownTime;
+
+        var previousX = CarX;
+        var previousDistance = Distance;
+        // рулить можно только в движении; пока крутит — руль не работает, на грязи — работает хуже и сносит
+        var steer = 0f;
+        if (Speed > 0 && !spinning)
+            steer = input.Steer * Stats.SteerSpeed * (skidding ? SkidSteerFactor : 1f);
+        if (Speed > 0 && skidding)
+            steer += _skidDir * SkidDrift;
+        MoveSideways(steer);
+
+        Distance += Speed * Dt;
+        Fuel = Math.Max(0, Fuel - Speed * Dt * FuelPer1000Px / 1000f);
+
+        HitObstacles(previousX, previousDistance);
+        HitTraffic(time);
+        HitMud();
+
+        if (Distance >= _world.Layout.FinishDistance)
+            Finished = true; // время заезда зафиксировано, машина докатывается сама
+        else if (Fuel <= 0 && Speed <= 0)
+            OutOfFuel = true;
+    }
+
+    public RacerState Capture() => new(
+        Distance, Speed, CarX, _velX, RaceTime, Fuel, SpinTime, SkidTime, BlinkTime, _slowdownRemaining,
+        (sbyte)_skidDir, _lastMudId, Hits, Skids, Finished, OutOfFuel,
+        (float[])_obstacleX.Clone(), (bool[])_obstacleHit.Clone());
+
+    /// <summary>Ставит машину в присланное сервером состояние (для сверки предсказания).</summary>
+    public void Restore(RacerState s)
+    {
+        Distance = s.Distance;
+        Speed = s.Speed;
+        CarX = s.CarX;
+        _velX = s.VelX;
+        RaceTime = s.RaceTime;
+        Fuel = s.Fuel;
+        SpinTime = s.SpinTime;
+        SkidTime = s.SkidTime;
+        BlinkTime = s.BlinkTime;
+        _slowdownRemaining = s.SlowdownRemaining;
+        _skidDir = s.SkidDir;
+        _lastMudId = s.LastMudId;
+        Hits = s.Hits;
+        Skids = s.Skids;
+        Finished = s.Finished;
+        OutOfFuel = s.OutOfFuel;
+        for (var i = 0; i < _obstacleX.Length && i < s.ObstacleX.Length; i++)
+        {
+            _obstacleX[i] = s.ObstacleX[i];
+            _obstacleHit[i] = s.ObstacleHit[i];
+        }
+    }
+
+    /// <summary>Боковое движение: руль + затухающий отброс. Отброшенная в бордюр машина отскакивает и теряет скорость.</summary>
+    private void MoveSideways(float steer)
+    {
+        CarX += (steer + _velX) * Dt;
+        _velX *= MathF.Exp(-LateralDamping * Dt);
+
+        var half = RaceRules.CarWidth / 2f;
+        float min = _world.Layout.RoadLeft + half, max = _world.Layout.RoadRight - half;
+        if (CarX >= min && CarX <= max)
+            return;
+
+        var outward = CarX < min ? -1 : 1;
+        CarX = Math.Clamp(CarX, min, max);
+        if (_velX * outward > EdgeHitMinVelocity)
+        {
+            _velX = -_velX * EdgeBounce;
+            Speed *= EdgeSpeedFactor;
+        }
+        else if (_velX * outward > 0)
+        {
+            _velX = 0;
+        }
+    }
+
+    private void HitObstacles(float previousX, float previousDistance)
+    {
+        for (var i = 0; i < _obstacleX.Length; i++)
+        {
+            var obstacle = _world.Obstacles[i];
+            var previousObstacleX = _obstacleX[i];
+            var obstacleX = _obstacleX[i] = obstacle.AdvanceX(previousObstacleX, previousDistance, Distance, Dt);
+
+            if (_obstacleHit[i] || (Speed == 0 && obstacleX == previousObstacleX)
+                || !obstacle.IntersectsCar(previousX, previousDistance, CarX, Distance, previousObstacleX, obstacleX))
+                continue;
+
+            _obstacleHit[i] = true;
+            Speed *= SlowdownSpeedFactor;
+            _slowdownRemaining = SlowdownDuration;
+        }
+    }
+
+    private void HitTraffic(float time)
+    {
+        if (BlinkTime > 0)
+            return; // после удара машина неуязвима, пока мигает
+
+        const float inset = RaceRules.HitboxInset;
+        float left = CarX - RaceRules.CarWidth / 2f + inset, right = CarX + RaceRules.CarWidth / 2f - inset;
+        float bottom = CarBottom + inset, top = CarBottom + RaceRules.CarHeight - inset;
+
+        _world.Traffic.Collect(_cars, bottom, top, time);
+        foreach (var car in _cars)
+        {
+            var overlapX = Math.Min(right, car.X + car.Width / 2f - inset) - Math.Max(left, car.X - car.Width / 2f + inset);
+            var overlapY = Math.Min(top, car.WorldY + car.Height - inset) - Math.Max(bottom, car.WorldY + inset);
+            if (overlapX <= 0 || overlapY <= 0)
+                continue;
+
+            HitCar(car, overlapX, overlapY);
+            return;
+        }
+    }
+
+    private void HitCar(TrafficCar car, float overlapX, float overlapY)
+    {
+        // отбрасывает от машины; если удар ровно по центру — в сторону по чётности id (одинаково везде)
+        var side = Math.Abs(CarX - car.X) > 0.5f ? Math.Sign(CarX - car.X) : (car.Id % 2 == 0 ? 1 : -1);
+
+        if (overlapX < overlapY)
+        {
+            // задели боком: расталкиваемся, короткий занос
+            CarX += side * overlapX;
+            _velX = side * SideKick;
+            Speed *= SideHitSpeedFactor;
+            SpinTime = Math.Max(SpinTime, SideSpinDuration);
+        }
+        else
+        {
+            var weAreAhead = CarBottom + RaceRules.CarHeight / 2f > car.WorldY + car.Height / 2f;
+            if (weAreAhead)
+            {
+                // попутная въехала в нас сзади (мы стояли или ползли): толкает вперёд
+                Distance += overlapY;
+                Speed = Math.Max(Speed, car.Speed);
+            }
+            else
+            {
+                // въехали сами: откатываемся за машину, чтобы не застрять в ней
+                Distance -= overlapY;
+                Speed = car.Oncoming ? Speed * HeadOnSpeedFactor : Math.Min(Speed, car.Speed) * RearEndSpeedFactor;
+            }
+            _velX = side * FrontKick;
+            SpinTime = SpinDuration;
+        }
+
+        BlinkTime = BlinkDuration;
+        Fuel = Math.Max(0, Fuel - FuelPerHit);
+        Hits++;
+    }
+
+    private void HitMud()
+    {
+        float left = CarX - RaceRules.CarWidth / 2f, right = CarX + RaceRules.CarWidth / 2f;
+        float bottom = CarBottom, top = CarBottom + RaceRules.CarHeight;
+
+        _world.Mud.Collect(_mud, bottom, top);
+        foreach (var mud in _mud)
+        {
+            if (right <= mud.X + MudInset || left >= mud.X + mud.Width - MudInset
+                || top <= mud.WorldY + MudInset || bottom >= mud.WorldY + mud.Height - MudInset)
+                continue;
+            if (mud.Id == _lastMudId)
+                return; // всё ещё в той же луже — занос уже был
+
+            _lastMudId = mud.Id;
+            // сносит от центра лужи: въехал левым краем — тянет влево
+            _skidDir = CarX >= mud.X + mud.Width / 2f ? 1 : -1;
+            SkidTime = SkidDuration;
+            Speed *= SkidSpeedFactor;
+            Skids++;
+            return;
+        }
+    }
+}
+
+/// <summary>Полное состояние машины — сервер присылает его в снапшотах, клиент по нему сверяет своё предсказание.</summary>
+public sealed record RacerState(
+    float Distance, float Speed, float CarX, float VelX, float RaceTime, float Fuel,
+    float SpinTime, float SkidTime, float BlinkTime, float SlowdownRemaining,
+    sbyte SkidDir, int LastMudId, int Hits, int Skids, bool Finished, bool OutOfFuel,
+    float[] ObstacleX, bool[] ObstacleHit)
+{
+    public RacerFlags Flags =>
+        (SpinTime > 0 ? RacerFlags.Spinning : 0)
+        | (SkidTime > 0 ? RacerFlags.Skidding : 0)
+        | (BlinkTime > 0 ? RacerFlags.Blinking : 0)
+        | (Finished ? RacerFlags.Finished : 0)
+        | (OutOfFuel ? RacerFlags.OutOfFuel : 0);
+
+    public void Write(PayloadWriter writer)
+    {
+        foreach (var value in new[] { Distance, Speed, CarX, VelX, RaceTime, Fuel, SpinTime, SkidTime, BlinkTime, SlowdownRemaining })
+            writer.WriteSingle(value);
+        writer.WriteByte((byte)SkidDir);
+        writer.WriteInt32(LastMudId);
+        writer.WriteUInt16((ushort)Math.Clamp(Hits, 0, ushort.MaxValue));
+        writer.WriteUInt16((ushort)Math.Clamp(Skids, 0, ushort.MaxValue));
+        writer.WriteByte((byte)((Finished ? 1 : 0) | (OutOfFuel ? 2 : 0)));
+        writer.WriteByte((byte)ObstacleX.Length);
+        for (var i = 0; i < ObstacleX.Length; i++)
+        {
+            writer.WriteSingle(ObstacleX[i]);
+            writer.WriteBool(ObstacleHit[i]);
+        }
+    }
+
+    public static RacerState Read(ref PayloadReader reader)
+    {
+        var floats = new float[10];
+        for (var i = 0; i < floats.Length; i++)
+            floats[i] = reader.ReadSingle();
+        var skidDir = (sbyte)reader.ReadByte();
+        var lastMud = reader.ReadInt32();
+        var hits = reader.ReadUInt16();
+        var skids = reader.ReadUInt16();
+        var done = reader.ReadByte();
+        var count = reader.ReadByte();
+        var obstacleX = new float[count];
+        var obstacleHit = new bool[count];
+        for (var i = 0; i < count; i++)
+        {
+            obstacleX[i] = reader.ReadSingle();
+            obstacleHit[i] = reader.ReadBool();
+        }
+
+        return new RacerState(
+            floats[0], floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7], floats[8], floats[9],
+            skidDir, lastMud, hits, skids, (done & 1) != 0, (done & 2) != 0, obstacleX, obstacleHit);
+    }
+}

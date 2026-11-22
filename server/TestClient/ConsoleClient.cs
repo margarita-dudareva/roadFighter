@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Sockets;
 using RoadFighter.Shared.Framing;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Networking;
 using RoadFighter.Shared.Protocol;
@@ -50,7 +51,8 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
           online                              игроки онлайн
           records                             рекорды трасс — самые быстрые заезды
           start                               запустить гонку (только хост)
-          finish <очки>                       финишировать с результатом
+          drive [секунды]                     газ в пол (ввод 30 раз в секунду); финиш и время считает сервер
+          tracktop <1-6> [n]                  топ трассы по времени (по умолчанию 10)
 
         Отладка фрейминга:
           hello                   отправить Hello вручную
@@ -72,7 +74,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
         "connect", "ping", "echo", "bye", "drop",
         "register", "login", "logout", "token", "profile", "top", "records", "online", "find", "requests", "accept", "decline",
         "friends", "addfriend", "unfriend", "invite", "chat",
-        "rooms", "create", "join", "leave", "say", "quick", "unquick", "start", "finish",
+        "rooms", "create", "join", "leave", "say", "quick", "unquick", "start", "drive", "tracktop",
         "hello", "raw", "bytes", "burst", "slow", "hex", "autopong", "heartbeat", "help", "quit",
     ];
 
@@ -83,6 +85,7 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
     private CancellationTokenSource? _receiveCts;
     private volatile bool _autoPong = true;
     private volatile bool _showHeartbeat;
+    private int _inputSeq;
     private volatile string? _token;
     private volatile string? _login;
 
@@ -189,6 +192,14 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 await SendAsync(new GetTopScoresMessage(Token, rest.Length > 0 ? int.Parse(rest, CultureInfo.InvariantCulture) : 10));
                 break;
 
+            case "tracktop":
+            {
+                var (trackArg, countArg) = SplitFirst(rest);
+                var track = (Track)byte.Parse(RequireArgument(trackArg, "трасса"), CultureInfo.InvariantCulture);
+                await SendAsync(new GetTrackTopMessage(Token, track, countArg.Length > 0 ? int.Parse(countArg, CultureInfo.InvariantCulture) : 10));
+                break;
+            }
+
             case "friends":
                 await SendAsync(new GetFriendsMessage(Token));
                 break;
@@ -233,8 +244,8 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 await SendAsync(new StartGameMessage(Token));
                 break;
 
-            case "finish":
-                await SendAsync(new FinishRaceMessage(Token, int.Parse(RequireArgument(rest, "очки"), CultureInfo.InvariantCulture)));
+            case "drive":
+                StartDriving(rest.Length > 0 ? double.Parse(rest, CultureInfo.InvariantCulture) : 10);
                 break;
 
             case "ping":
@@ -454,6 +465,15 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 Print(ConsoleColor.Magenta, $"← {MessageFormatter.Format(message)}  → принять: join {invite.RoomId}");
                 break;
 
+            case RaceSnapshotMessage snapshot:
+                // снапшоты идут 30 раз в секунду — печатаем раз в секунду
+                if (snapshot.Tick % Shared.Game.RaceRules.TickRate == 0)
+                {
+                    PrintIncoming(MessageFormatter.Format(message));
+                }
+
+                break;
+
             case ErrorMessage:
                 Print(ConsoleColor.Red, $"← {MessageFormatter.Format(message)}");
                 break;
@@ -462,6 +482,34 @@ internal sealed class ConsoleClient(string host, int port) : IDisposable
                 PrintIncoming(MessageFormatter.Format(message));
                 break;
         }
+    }
+
+    /// <summary>
+    /// «Газ в пол» на <paramref name="seconds"/> секунд: 30 раз в секунду шлёт ввод (газ, руль прямо), как настоящий клиент.
+    /// Пакеты не печатаются, чтобы не засорять консоль; результат виден по снапшотам и итогам.
+    /// </summary>
+    private void StartDriving(double seconds)
+    {
+        var connection = RequireConnection();
+        var token = Token;
+        var throttle = new RaceInput(Throttle: true, Brake: false, Steer: 0).Pack();
+        Print(ConsoleColor.Yellow, $"Газуем {seconds:0.#} с…");
+        _ = Task.Run(async () =>
+        {
+            var until = DateTime.UtcNow.AddSeconds(seconds);
+            try
+            {
+                while (DateTime.UtcNow < until)
+                {
+                    await connection.SendAsync(new PlayerInputMessage(token, Interlocked.Increment(ref _inputSeq), [throttle]));
+                    await Task.Delay(TimeSpan.FromSeconds(RaceRules.TickSeconds));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or System.Net.Sockets.SocketException)
+            {
+                // соединение закрыто — перестаём
+            }
+        });
     }
 
     private async Task SendAsync(IMessage message)

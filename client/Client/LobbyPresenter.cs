@@ -201,6 +201,12 @@ public sealed class LobbyPresenter
         Send(new GetFriendRequestsMessage(_server.Token));
     }
 
+    /// <summary>Пришёл топ-10 трассы (ответ на <see cref="RequestTrackTop"/>).</summary>
+    public event Action<TrackTopMessage>? TrackTopReceived;
+
+    /// <summary>Запросить у сервера топ-10 трассы по времени.</summary>
+    public void RequestTrackTop(Track track) => Send(new GetTrackTopMessage(_server.Token, track, TrackTopPopup.TopSize));
+
     /// <summary>Открыта/закрыта вкладка «Друзья»: пока она открыта, список игроков онлайн обновляется сам.</summary>
     public void SetFriendsTabOpen(bool open)
     {
@@ -269,6 +275,10 @@ public sealed class LobbyPresenter
     {
         switch (message)
         {
+            case TrackTopMessage top:
+                TrackTopReceived?.Invoke(top);
+                break;
+
             case TrackRecordsMessage records:
                 _rating.SetRecords(records.Records);
                 break;
@@ -379,7 +389,7 @@ public sealed class LobbyPresenter
             case AckMessage ack when ack.RequestType == PacketType.QuickMatch:
                 _lastRequest = Request.None;
                 SetSearching(true);
-                Notify("Ищем соперника… Нажмите «Отмена», чтобы прекратить поиск.");
+                Notify("Ищем соперника… Если никого не найдём за 10 секунд — поедете с компьютером. «Отмена» — прекратить поиск.");
                 break;
 
             case AckMessage ack when ack.RequestType == PacketType.CancelQuickMatch:

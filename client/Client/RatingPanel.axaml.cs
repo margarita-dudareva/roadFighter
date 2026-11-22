@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using RoadFighter.Shared.Messages;
@@ -8,6 +9,7 @@ namespace RoadFighter.Client;
 
 /// <summary>
 /// Правая колонка лобби: для каждой из шести трасс — ник игрока с самым быстрым заездом и его время.
+/// По клику на трассу открывается её топ-10 (<see cref="TrackClicked"/>).
 /// </summary>
 public sealed partial class RatingPanel : UserControl
 {
@@ -29,12 +31,23 @@ public sealed partial class RatingPanel : UserControl
                 ? $"{record.Login} {Tracks.FormatTime(record.RaceTimeMs)}"
                 : "—";
 
-            var row = new StackPanel { Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
+            var row = new StackPanel
+            {
+                Spacing = 2,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Background = Brushes.Transparent, // чтобы клик ловился по всей строке
+                Cursor = new Cursor(StandardCursorType.Hand),
+            };
             row.Children.Add(Label(Tracks.Name(track), 30, FontWeight.Bold));
             row.Children.Add(Label(text, 22, FontWeight.Normal));
+            ToolTip.SetTip(row, "Топ-10 трассы");
+            row.PointerPressed += (_, _) => TrackClicked?.Invoke(track);
             TrackList.Children.Add(row);
         }
     }
+
+    /// <summary>Нажата трасса — показать её топ-10.</summary>
+    public event Action<Track>? TrackClicked;
 
     private static TextBlock Label(string text, double size, FontWeight weight) => new()
     {

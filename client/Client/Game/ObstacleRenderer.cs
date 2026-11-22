@@ -1,50 +1,46 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using RoadFighter.Shared.Game;
 
 namespace RoadFighter.Client.Game;
 
+/// <summary>Препятствия трассы (авария, пешеход, лесовоз). Расстановка — из <see cref="RaceWorld.Obstacles"/>, положение пешеходов — у каждой машины своё.</summary>
 internal sealed class ObstacleRenderer
 {
     private readonly Bitmap[] _bitmaps;
 
     public ObstacleRenderer(TrackConfig config)
     {
-        var definitions = ObstacleCatalog.ForTrack(config);
-        _bitmaps = new Bitmap[definitions.Count];
-        var sprites = new ObstacleSpriteInfo[definitions.Count];
+        var definitions = config.Layout.Obstacles;
+        if (config.ObstacleTextures.Length != definitions.Count)
+            throw new InvalidOperationException($"Трасса {config.Theme}: картинок препятствий {config.ObstacleTextures.Length}, а видов в TrackLayout {definitions.Count}.");
 
+        _bitmaps = new Bitmap[definitions.Count];
         for (var i = 0; i < definitions.Count; i++)
-        {
-            var definition = definitions[i];
-            var uri = $"avares://RoadFighter.Client/Assets/Road/{definition.TexturePath}";
-            var bitmap = SpriteLoader.LoadCropped(uri, definition.Height);
-            _bitmaps[i] = bitmap;
-            sprites[i] = new ObstacleSpriteInfo(bitmap.PixelSize.Width, bitmap.PixelSize.Height, definition);
-        }
-        Sprites = sprites;
+            _bitmaps[i] = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.ObstacleTextures[i]}", definitions[i].Size);
     }
 
-    public IReadOnlyList<ObstacleSpriteInfo> Sprites { get; }
-
-    public void Draw(DrawingContext context, int offsetX, float distance, ObstaclePositions positions)
+    /// <param name="obstacleX">Текущий X препятствия с данным индексом для машины этой половины экрана.</param>
+    public void Draw(DrawingContext context, int offsetX, float distance, IReadOnlyList<RaceObstacle> obstacles, Func<int, float> obstacleX)
     {
-        for (var i = 0; i < positions.Obstacles.Count; i++)
+        for (var i = 0; i < obstacles.Count; i++)
         {
-            var obstacle = positions.Obstacles[i];
-            var screenY = MathF.Floor(TrackConfig.ScreenHeight + distance - obstacle.WorldY - obstacle.Info.Height);
-            if (screenY >= TrackConfig.ScreenHeight || screenY + obstacle.Info.Height <= 0)
+            var obstacle = obstacles[i];
+            var screenY = MathF.Floor(TrackConfig.ScreenHeight + distance - obstacle.WorldY - obstacle.Size.Height);
+            if (screenY >= TrackConfig.ScreenHeight || screenY + obstacle.Size.Height <= 0)
                 continue;
 
-            var obstacleX = positions[i];
-            if (obstacleX == obstacle.Placement.EndX)
+            var x = obstacleX(i);
+            if (obstacle.IsGone(x))
                 continue;
 
-            var screenX = offsetX + Math.Floor(obstacleX - obstacle.Info.Width / 2.0);
-            var bounds = new Rect(screenX, screenY, obstacle.Info.Width, obstacle.Info.Height);
-            var bitmap = _bitmaps[obstacle.Sprite];
+            var screenX = offsetX + Math.Floor(x - obstacle.Size.Width / 2.0);
+            var bounds = new Rect(screenX, screenY, obstacle.Size.Width, obstacle.Size.Height);
+            var bitmap = _bitmaps[obstacle.Kind];
             if (obstacle.Placement.EndX < obstacle.Placement.StartX)
             {
+                // идёт справа налево — отражаем картинку
                 using (context.PushTransform(Matrix.CreateScale(-1, 1) * Matrix.CreateTranslation(bounds.X + bounds.Right, 0)))
                     context.DrawImage(bitmap, bounds);
             }

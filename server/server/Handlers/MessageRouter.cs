@@ -112,6 +112,9 @@ internal sealed class MessageRouter(
             case GetTopScoresMessage top:
                 await profile.HandleGetTopScoresAsync(session, top, cancellationToken);
                 break;
+            case GetTrackTopMessage trackTop:
+                await profile.HandleGetTrackTopAsync(session, trackTop, cancellationToken);
+                break;
 
             case AddFriendMessage add:
                 await friends.HandleAddAsync(session, user, add, cancellationToken);
@@ -168,11 +171,8 @@ internal sealed class MessageRouter(
             case StartGameMessage:
                 lobby.HandleStartGame(session, user);
                 break;
-            case FinishRaceMessage finish:
-                lobby.HandleFinishRace(session, user, finish);
-                break;
-            case PlayerStateMessage state:
-                lobby.HandlePlayerState(user, state);
+            case PlayerInputMessage input:
+                lobby.HandlePlayerInput(user, input);
                 break;
 
             default:

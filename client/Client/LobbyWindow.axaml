@@ -101,6 +101,9 @@
 
       <local:TrackPickerPopup x:Name="TrackPicker" IsVisible="False" />
 
+      <!-- Экран рекордов: топ-10 трассы (по клику на трассу в колонке «Рейтинг») -->
+      <local:TrackTopPopup x:Name="TrackTop" IsVisible="False" />
+
       <!-- Всплывающее окно «Друзья онлайн» (по кнопке «+»), поверх лобби -->
       <local:OnlineFriendsPopup x:Name="FriendsPopup" IsVisible="False" />
 

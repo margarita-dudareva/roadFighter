@@ -1,9 +1,10 @@
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Protocol;
 using RoadFighter.Shared.Serialization;
 
 namespace RoadFighter.Shared.Messages;
 
-/// <summary>C→S. Хост запускает гонку (нужно минимум 2 игрока).</summary>
+/// <summary>C→S. Хост запускает гонку. Если он в комнате один — вторым участником будет бот.</summary>
 public sealed record StartGameMessage(string Token) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.StartGame;
@@ -27,11 +28,39 @@ public sealed record GameCountdownMessage(int RoomId, int Seconds) : IMessage
     public static GameCountdownMessage Read(ref PayloadReader reader) => new(reader.ReadInt32(), reader.ReadInt32());
 }
 
+/// <summary>Участник заезда: игрок или бот (у бота id отрицательный) и характеристики его машины.</summary>
+public sealed record RaceParticipantInfo(long UserId, string Login, bool IsBot, float MaxSpeed, float Acceleration, float SteerSpeed, float FuelCapacity)
+{
+    public CarStats Stats => new(MaxSpeed, Acceleration, SteerSpeed, FuelCapacity);
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt64(UserId);
+        writer.WriteString(Login);
+        writer.WriteBool(IsBot);
+        writer.WriteSingle(MaxSpeed);
+        writer.WriteSingle(Acceleration);
+        writer.WriteSingle(SteerSpeed);
+        writer.WriteSingle(FuelCapacity);
+    }
+
+    public static RaceParticipantInfo Read(ref PayloadReader reader) =>
+        new(reader.ReadInt64(), reader.ReadString(), reader.ReadBool(),
+            reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+}
+
 /// <summary>
-/// S→C. Старт гонки. <paramref name="Seed"/> — зерно заезда, одно на всех игроков комнаты: из него клиенты
-/// одинаково строят поток машин, грязь и декор, поэтому трасса у всех совпадает.
+/// S→C. Старт гонки. <paramref name="Seed"/> — зерно заезда, одно на всех: из него и трассы сервер и клиенты одинаково
+/// строят поток машин, грязь, препятствия и декор. <paramref name="TrackPieces"/> — длина трассы в кусках.
 /// </summary>
-public sealed record RaceStartedMessage(int RoomId, int TimeLimitSeconds, int Seed = 0) : IMessage
+public sealed record RaceStartedMessage(
+    int RoomId,
+    int TimeLimitSeconds,
+    int Seed,
+    Track Track,
+    int TrackPieces,
+    int TickRate,
+    IReadOnlyList<RaceParticipantInfo> Participants) : IMessage
 {
     public PacketType Type => PacketType.RaceStarted;
 
@@ -40,24 +69,68 @@ public sealed record RaceStartedMessage(int RoomId, int TimeLimitSeconds, int Se
         writer.WriteInt32(RoomId);
         writer.WriteInt32(TimeLimitSeconds);
         writer.WriteInt32(Seed);
+        writer.WriteByte((byte)Track);
+        writer.WriteInt32(TrackPieces);
+        writer.WriteInt32(TickRate);
+        writer.WriteList(Participants, static (w, item) => item.Write(w));
     }
 
     public static RaceStartedMessage Read(ref PayloadReader reader) =>
-        new(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
+        new(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), (Track)reader.ReadByte(), reader.ReadInt32(), reader.ReadInt32(),
+            reader.ReadList(RaceParticipantInfo.Read));
 }
 
-/// <summary>C→S. Игрок доехал до финиша с указанным счётом.</summary>
-public sealed record FinishRaceMessage(string Token, int Score) : IAuthenticatedRequest
+/// <summary>
+/// C→S. Ввод игрока — единственное, что клиент сообщает о своей машине. <paramref name="Inputs"/> — байты
+/// <see cref="RaceInput.Pack"/> для тиков с номерами FirstSeq, FirstSeq+1, … Клиент каждый тик шлёт несколько
+/// последних вводов, сервер берёт только новые. Ответа нет; вне заезда пакет молча игнорируется.
+/// </summary>
+public sealed record PlayerInputMessage(string Token, int FirstSeq, IReadOnlyList<byte> Inputs) : IAuthenticatedRequest
 {
-    public PacketType Type => PacketType.FinishRace;
+    /// <summary>Больше вводов в одном пакете не принимается.</summary>
+    public const int MaxInputs = 16;
+
+    public PacketType Type => PacketType.PlayerInput;
 
     public void Write(PayloadWriter writer)
     {
         writer.WriteString(Token);
-        writer.WriteInt32(Score);
+        writer.WriteInt32(FirstSeq);
+        writer.WriteList(Inputs, static (w, item) => w.WriteByte(item));
     }
 
-    public static FinishRaceMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadInt32());
+    public static PlayerInputMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadString(), reader.ReadInt32(), reader.ReadList(static (ref PayloadReader r) => r.ReadByte()));
+}
+
+/// <summary>Состояние одной машины в снапшоте и номер последнего ввода её игрока, который сервер уже применил.</summary>
+public sealed record RacerSnapshotEntry(long UserId, int LastInputSeq, RacerState State)
+{
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt64(UserId);
+        writer.WriteInt32(LastInputSeq);
+        State.Write(writer);
+    }
+
+    public static RacerSnapshotEntry Read(ref PayloadReader reader) =>
+        new(reader.ReadInt64(), reader.ReadInt32(), RacerState.Read(ref reader));
+}
+
+/// <summary>S→C. Снапшот заезда после тика <paramref name="Tick"/>: состояние всех машин (сервер — источник истины).</summary>
+public sealed record RaceSnapshotMessage(int RoomId, int Tick, IReadOnlyList<RacerSnapshotEntry> Racers) : IMessage
+{
+    public PacketType Type => PacketType.RaceSnapshot;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteInt32(RoomId);
+        writer.WriteInt32(Tick);
+        writer.WriteList(Racers, static (w, item) => item.Write(w));
+    }
+
+    public static RaceSnapshotMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadInt32(), reader.ReadInt32(), reader.ReadList(RacerSnapshotEntry.Read));
 }
 
 /// <summary>S→C. Итоги гонки (результаты уже сохранены в БД, монеты начислены).</summary>
@@ -73,59 +146,4 @@ public sealed record RaceResultsMessage(int RoomId, IReadOnlyList<RaceResultEntr
 
     public static RaceResultsMessage Read(ref PayloadReader reader) =>
         new(reader.ReadInt32(), reader.ReadList(RaceResultEntry.Read));
-}
-
-/// <summary>Что сейчас происходит с машиной — нужно соперникам, чтобы нарисовать её так же.</summary>
-[Flags]
-public enum RacerFlags : byte
-{
-    None = 0,
-    /// <summary>Машину крутит после удара о другую машину.</summary>
-    Spinning = 1,
-    /// <summary>Машину заносит на грязи.</summary>
-    Skidding = 2,
-    /// <summary>Неуязвимость после удара (машина мигает).</summary>
-    Blinking = 4,
-    Finished = 8,
-}
-
-/// <summary>
-/// C→S. Состояние своей машины во время заезда (клиент шлёт ~20 раз в секунду).
-/// Координаты — в пикселях виртуального экрана: <paramref name="Distance"/> — сколько проехал от старта,
-/// <paramref name="CarX"/> — центр машины внутри своей половины экрана (320 px).
-/// Ответа нет; вне заезда сервер такие пакеты молча игнорирует.
-/// </summary>
-public sealed record PlayerStateMessage(string Token, float Distance, float CarX, float Speed, RacerFlags Flags) : IAuthenticatedRequest
-{
-    public PacketType Type => PacketType.PlayerState;
-
-    public void Write(PayloadWriter writer)
-    {
-        writer.WriteString(Token);
-        writer.WriteSingle(Distance);
-        writer.WriteSingle(CarX);
-        writer.WriteSingle(Speed);
-        writer.WriteByte((byte)Flags);
-    }
-
-    public static PlayerStateMessage Read(ref PayloadReader reader) =>
-        new(reader.ReadString(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), (RacerFlags)reader.ReadByte());
-}
-
-/// <summary>S→C. Состояние машины другого игрока комнаты (пересылка его <see cref="PlayerStateMessage"/>).</summary>
-public sealed record OpponentStateMessage(long UserId, float Distance, float CarX, float Speed, RacerFlags Flags) : IMessage
-{
-    public PacketType Type => PacketType.OpponentState;
-
-    public void Write(PayloadWriter writer)
-    {
-        writer.WriteInt64(UserId);
-        writer.WriteSingle(Distance);
-        writer.WriteSingle(CarX);
-        writer.WriteSingle(Speed);
-        writer.WriteByte((byte)Flags);
-    }
-
-    public static OpponentStateMessage Read(ref PayloadReader reader) =>
-        new(reader.ReadInt64(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), (RacerFlags)reader.ReadByte());
 }
