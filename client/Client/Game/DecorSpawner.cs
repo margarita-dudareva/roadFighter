@@ -63,8 +63,8 @@ public sealed class DecorSpawner
             for (var attempt = 0; attempt < TrackConfig.DecorPlacementAttempts; attempt++)
             {
                 var x = side == 0
-                    ? rng.Next(-info.Width / 2, _config.RoadLeft - 4 - info.Width + 1)
-                    : rng.Next(_config.RoadRight + 5, TrackConfig.HalfWidth - info.Width / 2 + 1);
+                    ? rng.Next(-info.Width / 2, TrackConfig.DecorLeftMaxX - info.Width + 1)
+                    : rng.Next(TrackConfig.DecorRightMinX, TrackConfig.HalfWidth - info.Width / 2 + 1);
                 var worldY = piece * TrackConfig.PieceHeight + rng.Next(TrackConfig.PieceHeight);
                 var item = new DecorItem(sprite, x, worldY, info.Width, info.Height);
 
