@@ -20,6 +20,11 @@
     <!-- Куски трассы, декор (вместе с грязью) и машины потока (тема suburbs) -->
     <AvaloniaResource Include="..\..\assets\categories\road\suburbs\track\*.png" Link="Assets\Road\suburbs\track\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\suburbs\objects\*.png" Link="Assets\Road\suburbs\objects\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\suburbs\cars\*.png" Link="Assets\Road\suburbs\cars\%(Filename)%(Extension)" />
+    <!-- Куски трассы, декор и машины потока (тема forest) -->
+    <AvaloniaResource Include="..\..\assets\categories\road\forest\track\*.png" Link="Assets\Road\forest\track\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\forest\objects\*.png" Link="Assets\Road\forest\objects\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\forest\cars\*.png" Link="Assets\Road\forest\cars\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\**\objects\obstacles\*.png" Link="Assets\Road\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

@@ -20,21 +20,21 @@ internal static class TrackProfiles
             {
                 Layout = layout,
                 Theme = "forest",
-                StartTexture = "lesnaya_start_640x720.png",
-                TrackTexture = "Пиксельная дорога сквозь густую траву.png",
-                FinishTexture = "lesnaya_finish_640x720.png",
+                StartTexture = "start.png",
+                TrackTexture = "track.png",
+                FinishTexture = "finish.png",
                 EndTileRoadEdges = (269f, 384f),
                 DecorTextures =
                 [
-                    ("Уютная избушка с мшистой крышей.png", DecorKind.House, TrackConfig.HouseHeight * 4 / 5),
-                    ("Детализированное пиксельное хвойное дерево.png", DecorKind.Tree, ForestTreeHeight),
-                    ("Пиксельная ель с пышной хвоей.png", DecorKind.Tree, ForestTreeHeight),
-                    ("Пиксельная крона с ветвями.png", DecorKind.Tree, ForestTreeHeight / 2),
-                    ("Пиксельный древний дуб с мхом.png", DecorKind.Tree, ForestTreeHeight),
-                    ("Пышное пиксельное дерево на прозрачном фоне.png", DecorKind.Tree, ForestTreeHeight),
-                    ("Пиксельный куст с красными ягодами.png", DecorKind.Bush, TrackConfig.BushHeight),
-                    ("Пиксельный куст с черникой.png", DecorKind.Bush, TrackConfig.BushHeight),
-                    ("Мшистый полый поваленный ствол.png", DecorKind.Bush, 21)
+                    ("hut.png", DecorKind.House, TrackConfig.HouseHeight * 4 / 5),
+                    ("tree.png", DecorKind.Tree, ForestTreeHeight),
+                    ("tree2.png", DecorKind.Tree, ForestTreeHeight),
+                    ("bush2.png", DecorKind.Tree, ForestTreeHeight / 2),
+                    ("bush.png", DecorKind.Tree, ForestTreeHeight),
+                    ("tree3.png", DecorKind.Tree, ForestTreeHeight),
+                    ("bush3.png", DecorKind.Bush, TrackConfig.BushHeight),
+                    ("bush4.png", DecorKind.Bush, TrackConfig.BushHeight),
+                    ("beam.png", DecorKind.Bush, 21)
                 ],
                 TrafficTextures = [new("bolide.png", false), new("mersedes.png", true), new("quadbike.png", true)],
                 MudTheme = "suburbs",
