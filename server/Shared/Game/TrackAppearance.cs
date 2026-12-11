@@ -5,6 +5,12 @@ public enum DecorKind { House, Tree, Bush }
 /// <summary>Спрайт машины потока и его направление на картинке.</summary>
 public readonly record struct TrafficTexture(string File, bool FacesUp);
 
+/// <summary>Фоновый спрайт из objects. Положительная скорость направлена вверх вдоль трассы.</summary>
+public readonly record struct MovingBackgroundTexture(string File, int X, int Height, float Speed);
+
+/// <summary>Фоновый спрайт из objects у начала движения препятствия. Смещения заданы от точки старта.</summary>
+public readonly record struct ObstacleLauncherTexture(string File, int Height, int OffsetX = 0, int OffsetY = 0);
+
 /// <summary>Края дороги в исходных пикселях стартовой и финишной картинок.</summary>
 public readonly record struct FinishTileAlignment((float Left, float Right) Start, (float Left, float Right) Finish);
 
@@ -25,6 +31,8 @@ public sealed class TrackAppearance
     public int DecorRightMinX { get; init; } = 222;
     public int DecorMinPerPiece { get; init; } = 10;
     public int DecorMaxPerPiece { get; init; } = 20;
+    public bool DecorRightOnly { get; init; }
+    public MovingBackgroundTexture? MovingBackground { get; init; }
 
     /// <summary>Файлы из cars в порядке размеров <see cref="TrackLayout.TrafficSprites"/>.</summary>
     public TrafficTexture[] TrafficTextures { get; init; } = [];
@@ -35,5 +43,7 @@ public sealed class TrackAppearance
 
     /// <summary>Пути относительно Assets/Road в порядке <see cref="TrackLayout.Obstacles"/>.</summary>
     public string[] ObstacleTextures { get; init; } = [];
+    public ObstacleLauncherTexture? ObstacleLauncher { get; init; }
+    public bool CrossingSpriteFacesLeft { get; init; }
     public bool PlayerSpriteFacesUp { get; init; }
 }

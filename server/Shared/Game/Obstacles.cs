@@ -6,7 +6,7 @@ namespace RoadFighter.Shared.Game;
 /// </summary>
 public readonly record struct RaceObstacle(int Kind, int WorldY, SpriteSize Size, ObstaclePlacement Placement, float CrossingSpeed)
 {
-    /// <summary>Пешеход начинает переходить дорогу, когда до машины остаётся столько пикселей.</summary>
+    /// <summary>Подвижное препятствие приходит в движение на этом расстоянии от машины.</summary>
     private const int CrossingStartAhead = 200;
     private const int CarFront = RaceRules.ScreenHeight - RaceRules.CarScreenY;
 
@@ -30,8 +30,12 @@ public readonly record struct RaceObstacle(int Kind, int WorldY, SpriteSize Size
         return endX > Placement.StartX ? Math.Min(endX, x + movement) : Math.Max(endX, x - movement);
     }
 
-    /// <summary>Перешёл ли пешеход дорогу целиком (тогда его больше нет на трассе).</summary>
-    public bool IsGone(float x) => x == Placement.EndX;
+    public bool HasLauncher => Placement.Motion is ObstacleMotion.Thrown or ObstacleMotion.Rolling;
+
+    public bool IsWaitingToLaunch(float x) => HasLauncher && x == Placement.StartX;
+
+    /// <summary>Ушло ли препятствие с дороги после пересечения.</summary>
+    public bool IsGone(float x) => Placement.Motion != ObstacleMotion.Thrown && x == Placement.EndX;
 
     /// <summary>Пересеклась ли машина с препятствием за кадр (проверяется движение целиком, а не только конечная точка).</summary>
     public bool IntersectsCar(float previousX, float previousDistance, float carX, float distance,
@@ -65,20 +69,18 @@ public static class ObstacleSpawner
     public static RaceObstacle[] Generate(TrackLayout layout, int seed)
     {
         var definitions = layout.Obstacles;
-        var count = definitions.Sum(d => d.Count);
+        var random = new Random(seed);
+        var kinds = ChooseKinds(definitions, random);
+        var count = kinds.Length;
         if (count == 0)
             return [];
 
         const int start = RaceRules.PieceHeight;
         var length = (layout.TrackPieces - 2) * RaceRules.PieceHeight;
-        var maxHeight = definitions.Where(d => d.Count > 0).Max(d => d.Size.Height);
+        var maxHeight = kinds.Max(kind => definitions[kind].Size.Height);
         if (length / count < maxHeight)
             return []; // короткая трасса (в тестах) — препятствия не помещаются
 
-        var random = new Random(seed);
-        var kinds = definitions
-            .SelectMany((definition, index) => Enumerable.Repeat(index, definition.Count))
-            .ToArray();
         random.Shuffle(kinds);
 
         var obstacles = new RaceObstacle[count];
@@ -96,5 +98,22 @@ public static class ObstacleSpawner
             obstacles[i] = new RaceObstacle(kinds[i], worldY, definition.Size, placement, definition.CrossingSpeed);
         }
         return obstacles;
+    }
+
+    private static int[] ChooseKinds(IReadOnlyList<ObstacleDefinition> definitions, Random random)
+    {
+        // Один сдвиг округляет суммарное количество и сохраняет среднее для каждого вида.
+        // Для целых количеств порядок вызовов генератора остаётся прежним.
+        var offset = definitions.Any(definition => definition.Count % 1 != 0) ? random.NextDouble() : 0d;
+        var kinds = new List<int>();
+        var total = 0d;
+        for (var kind = 0; kind < definitions.Count; kind++)
+        {
+            total += definitions[kind].Count;
+            var target = (int)(total + offset);
+            while (kinds.Count < target)
+                kinds.Add(kind);
+        }
+        return kinds.ToArray();
     }
 }

@@ -15,7 +15,7 @@ public sealed class TrafficRenderer
 {
     private readonly Bitmap[] _up;   // машина едет вверх (попутная)
     private readonly Bitmap[] _down; // машина едет вниз (встречная)
-    private readonly Bitmap _mud;
+    private readonly Bitmap? _mud;
     private readonly Bitmap _player;
     private readonly List<TrafficCar> _cars = new();
     private readonly List<MudPatch> _mudPatches = new();
@@ -38,17 +38,23 @@ public sealed class TrafficRenderer
             (_up[i], _down[i]) = facesUp ? (sprite, turned) : (turned, sprite);
         }
 
-        var mudTheme = appearance.MudTheme ?? config.Theme;
-        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{appearance.MudTexture}", config.Layout.MudSprite);
+        if (config.Layout.MudSprite is { } mudSize)
+        {
+            var mudTheme = appearance.MudTheme ?? config.Theme;
+            _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{appearance.MudTexture}", mudSize);
+        }
         _player = SpriteLoader.LoadCropped(CarImages.GameUri(ItemCodes.StarterCar), TrackConfig.CarHeight, rotate180: !appearance.PlayerSpriteFacesUp);
     }
 
     /// <summary>Грязь половины экрана — под машинами.</summary>
     public void DrawMud(DrawingContext context, int offsetX, float distance, RaceWorld world)
     {
+        if (_mud is not { } bitmap)
+            return;
+
         world.Mud.Collect(_mudPatches, distance, distance + TrackConfig.ScreenHeight);
         foreach (var mud in _mudPatches)
-            context.DrawImage(_mud, new Rect(offsetX + mud.X, ScreenY(mud.WorldY, mud.Height, distance), mud.Width, mud.Height));
+            context.DrawImage(bitmap, new Rect(offsetX + mud.X, ScreenY(mud.WorldY, mud.Height, distance), mud.Width, mud.Height));
     }
 
     /// <summary>Поток машин половины экрана в момент <paramref name="time"/> от старта заезда.</summary>

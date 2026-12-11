@@ -7,7 +7,7 @@ namespace RoadFighter.Shared.Game;
 public enum RacerFlags : byte
 {
     None = 0,
-    /// <summary>Машину крутит после удара о другую машину.</summary>
+    /// <summary>Машину крутит после столкновения.</summary>
     Spinning = 1,
     /// <summary>Машину заносит на грязи.</summary>
     Skidding = 2,
@@ -24,9 +24,9 @@ public enum RacerFlags : byte
 /// <para>
 /// Столкновения (как в Road Fighter): удар носом или в корму — машину закручивает, отбрасывает вбок и резко
 /// тормозит; касание боком — короткий занос и отброс в сторону. После удара машина полторы секунды мигает
-/// и неуязвима. Грязь — занос в сторону: руль слушается хуже, скорость падает. Препятствие (авария, пешеход,
-/// лесовоз) — скорость падает вдвое и три секунды не разгоняется выше половины.
-/// Топливо тратится на пройденный путь и при каждом ударе; кончилось — машина катится до остановки и сходит.
+/// и неуязвима. Грязь — занос в сторону: руль слушается хуже, скорость падает. Авария и пешеход снижают
+/// скорость вдвое и ограничивают разгон на три секунды. Удар о лесовоз закручивает машину и тормозит её.
+/// Топливо тратится на пройденный путь и при ударах о машины потока. Когда оно кончается, машина сходит с дистанции.
 /// </para>
 /// </summary>
 public sealed class Racer
@@ -67,7 +67,7 @@ public sealed class Racer
     public const float SkidMaxSpeedFactor = 0.6f;
     public const int MudInset = 4;
 
-    // Топливо: тратится на пройденный путь (вся трасса ~45 единиц) и на каждый удар.
+    // Топливо: тратится на пройденный путь (вся трасса ~45 единиц) и на удары о машины потока.
     // Расход по пути, а не по времени, — чтобы медленная трасса с плотным потоком не «съедала» бак у аккуратного водителя.
     public const float FuelPer1000Px = 4.2f;
     public const float FuelPerHit = 3f;
@@ -271,13 +271,30 @@ public sealed class Racer
             var previousObstacleX = _obstacleX[i];
             var obstacleX = _obstacleX[i] = obstacle.AdvanceX(previousObstacleX, previousDistance, Distance, Dt);
 
-            if (_obstacleHit[i] || (Speed == 0 && obstacleX == previousObstacleX)
+            if (_obstacleHit[i] || obstacle.IsWaitingToLaunch(obstacleX) || obstacle.IsGone(previousObstacleX)
+                || (Speed == 0 && obstacleX == previousObstacleX)
                 || !obstacle.IntersectsCar(previousX, previousDistance, CarX, Distance, previousObstacleX, obstacleX))
                 continue;
 
+            var definition = _world.Layout.Obstacles[obstacle.Kind];
+            if (definition.SpinsCar)
+            {
+                if (BlinkTime > 0)
+                    continue;
+
+                Speed *= RearEndSpeedFactor;
+                StartCollisionSpin(CollisionSide(obstacleX, i) * FrontKick, SpinDuration);
+            }
+            else if (definition.IsSlippery)
+            {
+                StartSkid(obstacleX);
+            }
+            else
+            {
+                Speed *= SlowdownSpeedFactor;
+                _slowdownRemaining = SlowdownDuration;
+            }
             _obstacleHit[i] = true;
-            Speed *= SlowdownSpeedFactor;
-            _slowdownRemaining = SlowdownDuration;
         }
     }
 
@@ -305,16 +322,14 @@ public sealed class Racer
 
     private void HitCar(TrafficCar car, float overlapX, float overlapY)
     {
-        // отбрасывает от машины; если удар ровно по центру — в сторону по чётности id (одинаково везде)
-        var side = Math.Abs(CarX - car.X) > 0.5f ? Math.Sign(CarX - car.X) : (car.Id % 2 == 0 ? 1 : -1);
+        var side = CollisionSide(car.X, car.Id);
 
         if (overlapX < overlapY)
         {
             // задели боком: расталкиваемся, короткий занос
             CarX += side * overlapX;
-            _velX = side * SideKick;
             Speed *= SideHitSpeedFactor;
-            SpinTime = Math.Max(SpinTime, SideSpinDuration);
+            StartCollisionSpin(side * SideKick, Math.Max(SpinTime, SideSpinDuration));
         }
         else
         {
@@ -331,13 +346,22 @@ public sealed class Racer
                 Distance -= overlapY;
                 Speed = car.Oncoming ? Speed * HeadOnSpeedFactor : Math.Min(Speed, car.Speed) * RearEndSpeedFactor;
             }
-            _velX = side * FrontKick;
-            SpinTime = SpinDuration;
+            StartCollisionSpin(side * FrontKick, SpinDuration);
         }
 
-        BlinkTime = BlinkDuration;
         Fuel = Math.Max(0, Fuel - FuelPerHit);
         Hits++;
+    }
+
+    // Если удар пришёлся ровно по центру, направление отброса определяется по чётности id.
+    private int CollisionSide(float x, int id) =>
+        Math.Abs(CarX - x) > 0.5f ? Math.Sign(CarX - x) : (id % 2 == 0 ? 1 : -1);
+
+    private void StartCollisionSpin(float lateralVelocity, float duration)
+    {
+        _velX = lateralVelocity;
+        SpinTime = duration;
+        BlinkTime = BlinkDuration;
     }
 
     private void HitMud()
@@ -355,13 +379,17 @@ public sealed class Racer
                 return; // всё ещё в той же луже — занос уже был
 
             _lastMudId = mud.Id;
-            // сносит от центра лужи: въехал левым краем — тянет влево
-            _skidDir = CarX >= mud.X + mud.Width / 2f ? 1 : -1;
-            SkidTime = SkidDuration;
-            Speed *= SkidSpeedFactor;
-            Skids++;
+            StartSkid(mud.X + mud.Width / 2f);
             return;
         }
+    }
+
+    private void StartSkid(float centerX)
+    {
+        _skidDir = CarX >= centerX ? 1 : -1;
+        SkidTime = SkidDuration;
+        Speed *= SkidSpeedFactor;
+        Skids++;
     }
 }
 

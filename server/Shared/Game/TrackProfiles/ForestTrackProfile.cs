@@ -28,7 +28,7 @@ internal sealed class ForestTrackProfile : TrackProfile
             ("bush4.png", DecorKind.Bush, BushHeight),
             ("beam.png", DecorKind.Bush, 21),
         ],
-        TrafficTextures = [new("bolide.png", false), new("mersedes.png", true), new("quadbike.png", true)],
+        TrafficTextures = [new("mersedes.png", true), new("quadbike.png", true)],
         MudTheme = "suburbs",
         ObstacleTextures = ["forest/cars/loggingtruck.png"],
     };
@@ -46,8 +46,8 @@ internal sealed class ForestTrackProfile : TrackProfile
             new(143, RaceRules.OncomingLaneSpeed, RaceRules.OncomingTrafficChance, RaceRules.FirstOncomingTrafficPiece),
             new(PlayerStartX, RaceRules.SlowLaneSpeed, RaceRules.ForwardTrafficChance, RaceRules.FirstForwardTrafficPiece),
         ],
-        TrafficSprites = [new(18, 40), new(21, 40), new(19, 27)],
+        TrafficSprites = [new(21, 40), new(19, 27)],
         // Лесовоз занимает половину правой полосы, часть спрайта на обочине.
-        Obstacles = [new(new SpriteSize(22, 94), 5, [new(RoadRight - 6)])],
+        Obstacles = [new(new SpriteSize(22, 94), 5, [new(RoadRight - 6)], SpinsCar: true)],
     };
 }

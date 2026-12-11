@@ -53,7 +53,7 @@ public sealed class DecorSpawner
 
         for (var n = 0; n < count; n++)
         {
-            var side = rng.Next(2); // 0 — слева, 1 — справа
+            var side = appearance.DecorRightOnly ? 1 : rng.Next(2); // 0 — слева, 1 — справа
             var sprite = rng.Next(_sprites.Length);
             if (_sprites[sprite].Kind == DecorKind.House && houseOnSide[side])
             {

@@ -5,21 +5,31 @@ using RoadFighter.Shared.Game;
 
 namespace RoadFighter.Client.Game;
 
-/// <summary>Препятствия трассы (авария, пешеход, лесовоз). Расстановка — из <see cref="RaceWorld.Obstacles"/>, положение пешеходов — у каждой машины своё.</summary>
+/// <summary>Рисует препятствия из <see cref="RaceWorld.Obstacles"/> и декор у начала их движения.</summary>
 internal sealed class ObstacleRenderer
 {
     private readonly Bitmap[] _bitmaps;
+    private readonly (Bitmap Bitmap, int OffsetX, int OffsetY)? _launcher;
+    private readonly bool _crossingSpriteFacesLeft;
 
     public ObstacleRenderer(TrackConfig config)
     {
         var definitions = config.Layout.Obstacles;
         var textures = config.Appearance.ObstacleTextures;
+        _crossingSpriteFacesLeft = config.Appearance.CrossingSpriteFacesLeft;
         if (textures.Length != definitions.Count)
             throw new InvalidOperationException($"Трасса {config.Theme}: картинок препятствий {textures.Length}, а видов в TrackLayout {definitions.Count}.");
 
         _bitmaps = new Bitmap[definitions.Count];
         for (var i = 0; i < definitions.Count; i++)
             _bitmaps[i] = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{textures[i]}", definitions[i].Size);
+
+        if (config.Appearance.ObstacleLauncher is { } launcher)
+        {
+            var bitmap = SpriteLoader.LoadCropped(
+                $"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{launcher.File}", launcher.Height);
+            _launcher = (bitmap, launcher.OffsetX, launcher.OffsetY);
+        }
     }
 
     /// <param name="obstacleX">Текущий X препятствия с данным индексом для машины этой половины экрана.</param>
@@ -28,27 +38,55 @@ internal sealed class ObstacleRenderer
         for (var i = 0; i < obstacles.Count; i++)
         {
             var obstacle = obstacles[i];
-            var screenY = MathF.Floor(TrackConfig.ScreenHeight + distance - obstacle.WorldY - obstacle.Size.Height);
-            if (screenY >= TrackConfig.ScreenHeight || screenY + obstacle.Size.Height <= 0)
-                continue;
+            var bottom = MathF.Floor(TrackConfig.ScreenHeight + distance - obstacle.WorldY);
+            if (obstacle.HasLauncher && _launcher is { } launcher)
+                DrawSprite(context, launcher.Bitmap, offsetX + obstacle.Placement.StartX + launcher.OffsetX, bottom + launcher.OffsetY);
 
             var x = obstacleX(i);
-            if (obstacle.IsGone(x))
+            if (obstacle.IsGone(x) || obstacle.IsWaitingToLaunch(x))
                 continue;
 
-            var screenX = offsetX + Math.Floor(x - obstacle.Size.Width / 2.0);
-            var bounds = new Rect(screenX, screenY, obstacle.Size.Width, obstacle.Size.Height);
             var bitmap = _bitmaps[obstacle.Kind];
-            if (obstacle.Placement.EndX < obstacle.Placement.StartX)
+            if (obstacle.Placement.Motion == ObstacleMotion.Rolling)
             {
-                // идёт справа налево — отражаем картинку
-                using (context.PushTransform(Matrix.CreateScale(-1, 1) * Matrix.CreateTranslation(bounds.X + bounds.Right, 0)))
-                    context.DrawImage(bitmap, bounds);
+                var radius = bitmap.PixelSize.Height / 2.0;
+                var rotation = (x - obstacle.Placement.StartX) / radius;
+                DrawSprite(context, bitmap, offsetX + x, bottom, rotation: rotation);
+                continue;
             }
-            else
-            {
+
+            var mirror = obstacle.Placement.EndX is { } endX
+                && (endX < obstacle.Placement.StartX) != _crossingSpriteFacesLeft;
+            DrawSprite(context, bitmap, offsetX + x, bottom, mirror);
+        }
+    }
+
+    private static void DrawSprite(DrawingContext context, Bitmap bitmap, float centerX, float bottom,
+        bool mirror = false, double rotation = 0)
+    {
+        var size = bitmap.PixelSize;
+        var top = bottom - size.Height;
+        if (top >= TrackConfig.ScreenHeight || bottom <= 0)
+            return;
+
+        var bounds = new Rect(Math.Floor(centerX - size.Width / 2.0), top, size.Width, size.Height);
+        if (mirror)
+        {
+            using (context.PushTransform(Matrix.CreateScale(-1, 1) * Matrix.CreateTranslation(bounds.X + bounds.Right, 0)))
                 context.DrawImage(bitmap, bounds);
-            }
+        }
+        else if (rotation != 0)
+        {
+            var center = bounds.Center;
+            var transform = Matrix.CreateTranslation(-center.X, -center.Y)
+                * Matrix.CreateRotation(rotation)
+                * Matrix.CreateTranslation(center.X, center.Y);
+            using (context.PushTransform(transform))
+                context.DrawImage(bitmap, bounds);
+        }
+        else
+        {
+            context.DrawImage(bitmap, bounds);
         }
     }
 }

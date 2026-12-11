@@ -352,7 +352,7 @@ public sealed class GameView : Control
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
         _track!.Draw(context, offsetX, racer.Distance, racer.Speed);
         _traffic!.DrawMud(context, offsetX, racer.Distance, _world!);
-        _decor!.Draw(context, offsetX, racer.Distance);
+        _decor!.Draw(context, offsetX, racer.Distance, time);
         _obstacleRenderer!.Draw(context, offsetX, racer.Distance, _world!.Obstacles, racer.ObstacleX);
         _traffic.DrawTraffic(context, offsetX, racer.Distance, _world, time);
         _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now);

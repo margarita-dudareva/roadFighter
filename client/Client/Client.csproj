@@ -25,6 +25,15 @@
     <AvaloniaResource Include="..\..\assets\categories\road\forest\track\*.png" Link="Assets\Road\forest\track\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\forest\objects\*.png" Link="Assets\Road\forest\objects\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\forest\cars\*.png" Link="Assets\Road\forest\cars\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\bridge\track\*.png" Link="Assets\Road\bridge\track\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\bridge\objects\*.png" Link="Assets\Road\bridge\objects\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\bridge\cars\*.png" Link="Assets\Road\bridge\cars\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\beach\track\*.png" Link="Assets\Road\beach\track\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\beach\objects\*.png" Link="Assets\Road\beach\objects\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\beach\cars\*.png" Link="Assets\Road\beach\cars\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\mountain\track\*.png" Link="Assets\Road\mountain\track\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\mountain\objects\*.png" Link="Assets\Road\mountain\objects\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\road\mountain\cars\*.png" Link="Assets\Road\mountain\cars\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\**\objects\obstacles\*.png" Link="Assets\Road\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

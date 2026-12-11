@@ -10,12 +10,22 @@ namespace RoadFighter.Client.Game;
 /// </summary>
 public sealed class DecorRenderer
 {
+    private const int MovingBackgroundGap = 240;
     private readonly Bitmap[] _bitmaps;
     private readonly DecorSpriteInfo[] _infos;
+    private readonly Bitmap? _movingBackgroundBitmap;
+    private readonly (int X, float Speed) _movingBackground;
     public DecorSpawner Spawner { get; private set; }
 
     public DecorRenderer(TrackConfig config)
     {
+        if (config.Appearance.MovingBackground is { } background)
+        {
+            _movingBackgroundBitmap = SpriteLoader.LoadCropped(
+                $"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{background.File}", background.Height);
+            _movingBackground = (background.X, background.Speed);
+        }
+
         var names = config.Appearance.DecorTextures;
         _bitmaps = new Bitmap[names.Length];
         _infos = new DecorSpriteInfo[names.Length];
@@ -32,8 +42,10 @@ public sealed class DecorRenderer
     public void Reset(TrackConfig config) => Spawner = new DecorSpawner(config, _infos);
 
     /// <summary>Рисует декор половины экрана. Объект куска first-1 тоже может заходить на экран своей верхней частью.</summary>
-    public void Draw(DrawingContext context, int offsetX, float distance)
+    public void Draw(DrawingContext context, int offsetX, float distance, float time)
     {
+        DrawMovingBackground(context, offsetX, distance, time);
+
         var first = (int)Math.Floor(distance / TrackConfig.PieceHeight);
         var items = new List<DecorItem>();
         for (var piece = first - 1; piece <= first + 2; piece++)
@@ -49,4 +61,18 @@ public sealed class DecorRenderer
         }
     }
 
+    private void DrawMovingBackground(DrawingContext context, int offsetX, float distance, float time)
+    {
+        if (_movingBackgroundBitmap is not { } bitmap)
+            return;
+
+        var (x, speed) = _movingBackground;
+        var size = bitmap.PixelSize;
+        var period = TrackConfig.ScreenHeight + size.Height + MovingBackgroundGap;
+        var position = distance - time * speed + TrackConfig.ScreenHeight / 2f;
+        // Повторяем вход спрайта за пределами кадра, чтобы переход оставался незаметным.
+        var y = MathF.Floor(position - MathF.Floor(position / period) * period) - size.Height;
+        if (y < TrackConfig.ScreenHeight)
+            context.DrawImage(bitmap, new Rect(offsetX + x, y, size.Width, size.Height));
+    }
 }

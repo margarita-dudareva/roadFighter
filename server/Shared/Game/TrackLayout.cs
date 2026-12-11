@@ -9,11 +9,16 @@ public readonly record struct SpriteSize(int Width, int Height);
 /// вероятность машины в слоте и первый кусок, где машины появляются.</summary>
 public readonly record struct TrafficLane(int X, float Speed, double Chance, int FirstPiece);
 
-/// <summary>Где стоит препятствие: X центра и, если оно переходит дорогу, куда идёт.</summary>
-public readonly record struct ObstaclePlacement(int StartX, int? EndX = null);
+public enum ObstacleMotion { Crossing, Thrown, Rolling }
 
-/// <summary>Вид препятствия на трассе: размер, сколько штук, возможные места, скорость перехода дороги.</summary>
-public sealed record ObstacleDefinition(SpriteSize Size, int Count, IReadOnlyList<ObstaclePlacement> Placements, float CrossingSpeed = 0);
+/// <summary>Начальная и конечная позиции препятствия. Брошенное препятствие остаётся на дороге в конечной точке.</summary>
+public readonly record struct ObstaclePlacement(int StartX, int? EndX = null, ObstacleMotion Motion = ObstacleMotion.Crossing);
+
+/// <summary>Вид препятствия: размер, количество, расположение и реакция на столкновение.</summary>
+/// <param name="Count">Среднее количество за заезд. Дробные значения округляются по seed заезда.</param>
+public sealed record ObstacleDefinition(
+    SpriteSize Size, double Count, IReadOnlyList<ObstaclePlacement> Placements,
+    float CrossingSpeed = 0, bool SpinsCar = false, bool IsSlippery = false);
 
 /// <summary>
 /// Всё, что нужно логике заезда об одной трассе: геометрия дороги, полосы потока, размеры машин, грязи
@@ -36,7 +41,8 @@ public sealed class TrackLayout
     public int TrackPieces { get; init; } = RaceRules.DefaultTrackPieces;
     public IReadOnlyList<TrafficLane> Lanes { get; init; } = [];
     public IReadOnlyList<SpriteSize> TrafficSprites { get; init; } = [];
-    public SpriteSize MudSprite { get; init; } = Mud;
+    /// <summary>Размер лужи для трасс, на которых она появляется.</summary>
+    public SpriteSize? MudSprite { get; init; } = Mud;
     public IReadOnlyList<ObstacleDefinition> Obstacles { get; init; } = [];
 
     /// <summary>distance, при котором машина целиком (задний край) проехала финишную линию в последнем куске.</summary>

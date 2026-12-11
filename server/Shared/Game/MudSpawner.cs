@@ -23,24 +23,26 @@ public sealed class MudSpawner
     public void Collect(List<MudPatch> result, float fromY, float toY)
     {
         result.Clear();
-        var height = _layout.MudSprite.Height;
-        var first = Math.Max(RaceRules.FirstMudPiece, (int)Math.Floor((fromY - height) / RaceRules.PieceHeight));
+        if (_layout.MudSprite is not { } size)
+            return;
+
+        var first = Math.Max(RaceRules.FirstMudPiece, (int)Math.Floor((fromY - size.Height) / RaceRules.PieceHeight));
         var last = Math.Min(_layout.TrackPieces - 2, (int)Math.Floor(toY / RaceRules.PieceHeight));
         for (var piece = first; piece <= last; piece++)
         {
-            if (GetPiece(piece) is { } mud && mud.WorldY + mud.Height >= fromY && mud.WorldY <= toY)
+            if (GetPiece(piece, size) is { } mud && mud.WorldY + mud.Height >= fromY && mud.WorldY <= toY)
                 result.Add(mud);
         }
     }
 
-    private MudPatch? GetPiece(int piece)
+    private MudPatch? GetPiece(int piece, SpriteSize size)
     {
         if (_cache.TryGetValue(piece, out var cached))
             return cached;
 
         // своя «соль», чтобы расстановка не повторяла поток машин и декор того же куска
         var rng = new Random(unchecked(_seed * 73856093 ^ piece * 19349663 ^ 0x5BD1E995));
-        var (width, height) = (_layout.MudSprite.Width, _layout.MudSprite.Height);
+        var (width, height) = size;
         MudPatch? mud = null;
         if (rng.NextDouble() < RaceRules.MudChance)
         {
