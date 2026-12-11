@@ -10,7 +10,7 @@ namespace RoadFighter.Client;
 /// <summary>Панель чата команды в лобби: история сообщений комнаты и строка ввода.</summary>
 public sealed partial class RoomChatPanel : UserControl
 {
-    private static readonly IBrush NoticeBrush = new SolidColorBrush(Color.Parse("#8A3B3B"));
+    private static readonly IBrush NoticeBrush = new SolidColorBrush(Color.Parse("#FFABAD"));
 
     private RoomChat? _chat;
 
@@ -58,14 +58,14 @@ public sealed partial class RoomChatPanel : UserControl
         Append(new TextBlock
         {
             FontSize = 24,
-            Foreground = Brushes.Black,
+            Foreground = Brushes.White,
             TextWrapping = TextWrapping.Wrap,
             Inlines = new InlineCollection
             {
                 new Run($"{message.SenderLogin}: ")
                 {
                     FontWeight = FontWeight.Bold,
-                    Foreground = mine ? new SolidColorBrush(Color.Parse("#3E8E41")) : Brushes.Black,
+                    Foreground = mine ? new SolidColorBrush(Color.Parse("#B4E6A7")) : Brushes.White,
                 },
                 new Run(message.Text),
             },

@@ -8,6 +8,7 @@ internal sealed class BeachTrackProfile : TrackProfile
     private const int ForwardX = 177;
     private const int SurferX = 224;
     private const float ThrowSpeed = 135f;
+    private const int SurfboardScorePenalty = 100;
 
     public override Track Id => Track.Beach;
     public override bool IsAvailable => true;
@@ -70,9 +71,9 @@ internal sealed class BeachTrackProfile : TrackProfile
                 new(new SpriteSize(30, 20), 2, lanes),
                 new(new SpriteSize(33, 18), 2, lanes),
                 new(new SpriteSize(31, 20), 2, lanes),
-                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed),
-                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed),
-                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed),
+                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty),
+                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty),
+                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty),
             ],
         };
     }

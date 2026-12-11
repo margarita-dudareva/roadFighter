@@ -8,7 +8,7 @@ namespace RoadFighter.Shared.Protocol;
 public static class ProtocolConstants
 {
     /// <summary>Версия протокола. Увеличивать при любом несовместимом изменении формата.</summary>
-    public const ushort Version = 6;
+    public const ushort Version = 7;
 
     public const int DefaultPort = 7777;
 

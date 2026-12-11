@@ -75,7 +75,7 @@ public sealed partial class LobbyFriendsPanel : UserControl
         {
             Text = friend.Login,
             FontSize = 30,
-            Foreground = Brushes.Black,
+            Foreground = Brushes.White,
             MaxWidth = 124,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
@@ -90,7 +90,13 @@ public sealed partial class LobbyFriendsPanel : UserControl
             Background = Brushes.Transparent,
             Margin = new Thickness(10, 0, 0, 0),
             Cursor = new Cursor(StandardCursorType.Hand),
-            Child = new Image { Source = PlusIcon.Value, Width = 30, Height = 30 },
+            Child = new Border
+            {
+                Width = 30,
+                Height = 30,
+                Background = Brushes.White,
+                OpacityMask = new ImageBrush { Source = PlusIcon.Value, Stretch = Stretch.Uniform },
+            },
         };
         ToolTip.SetTip(plus, "Пригласить в комнату");
         plus.PointerPressed += (_, _) => InviteRequested?.Invoke(friend.Login);

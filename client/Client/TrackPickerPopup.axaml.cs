@@ -95,7 +95,7 @@ public sealed partial class TrackPickerPopup : UserControl
             TextAlignment = TextAlignment.Center,
             FontSize = 38,
             FontWeight = FontWeight.Bold,
-            Foreground = Brushes.Black
+            Foreground = Brushes.White
         });
 
         var button = new Button

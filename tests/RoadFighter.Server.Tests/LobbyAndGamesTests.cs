@@ -129,7 +129,7 @@ public class LobbyAndGamesTests
         await PutIntoOneRoomAsync(alice, bob);
 
         await alice.SendAsync(new StartGameMessage(alice.Token));
-        await alice.WaitForAsync<RaceStartedMessage>();
+        var started = await alice.WaitForAsync<RaceStartedMessage>();
         await bob.WaitForAsync<RaceStartedMessage>();
 
         // Alice едет сразу, Bob — только когда она уже финишировала: победитель известен заранее.
@@ -141,12 +141,24 @@ public class LobbyAndGamesTests
 
         await using (bob.StartDriving())
         {
-            var results = (await alice.WaitForAsync<RaceResultsMessage>()).Results;
+            var finishedTask = RaceHelpers.WaitUntilFinishedAsync(bob);
+            var resultsTask = RaceHelpers.WaitForResultsAsync(alice);
+            await Task.WhenAll(finishedTask, resultsTask);
+            var finished = await finishedTask;
+            var results = (await resultsTask).Results;
 
-            // время, места и очки считает сервер; очки — от времени заезда
+            // Сверяем места по времени, а очки — по времени и штрафам из финального снапшота.
             Assert.Equal([("Alice", 1, true), ("Bob", 2, true)], results.Select(r => (r.Login, r.Place, r.Finished)));
             Assert.True(results[0].RaceTimeMs < results[1].RaceTimeMs);
-            Assert.All(results, r => Assert.Equal(RaceRules.ScoreFor(r.RaceTimeMs / 1000f), r.Score, tolerance: 1));
+            var layout = TrackLayout.For(started.Track, started.TrackPieces);
+            var obstacles = new RaceWorld(layout, started.Seed).Obstacles;
+            foreach (var result in results)
+            {
+                var state = Assert.Single(finished.Racers, racer => racer.UserId == result.UserId).State;
+                var penalty = obstacles.Where((_, index) => state.ObstacleHit[index])
+                    .Sum(obstacle => layout.Obstacles[obstacle.Kind].ScorePenalty);
+                Assert.Equal(Math.Max(RaceRules.MinRaceScore, RaceRules.ScoreFor(state.RaceTime) - penalty), result.Score);
+            }
             Assert.Equal(results[0].Score / 10 + 50, results[0].CoinsEarned);
             Assert.Equal(results[1].Score / 10, results[1].CoinsEarned);
 
@@ -160,7 +172,8 @@ public class LobbyAndGamesTests
 
             await bob.SendAsync(new GetTopScoresMessage(bob.Token, 10));
             var top = (await bob.WaitForAsync<TopScoresMessage>()).Entries;
-            Assert.Equal(["Alice", "Bob"], top.Select(e => e.Login));
+            Assert.Equivalent(results.Select(r => (r.Login, r.Score)), top.Select(e => (e.Login, e.Score)), strict: true);
+            Assert.Equal(results.Select(r => r.Score).OrderDescending(), top.Select(e => e.Score));
         }
     }
 

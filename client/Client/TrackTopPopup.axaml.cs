@@ -16,7 +16,7 @@ public sealed partial class TrackTopPopup : UserControl
     public const int TopSize = 10;
 
     private static readonly IBrush SelectedBrush = new SolidColorBrush(Color.Parse("#3E8E41"));
-    private static readonly IBrush MyRowBrush = new SolidColorBrush(Color.Parse("#C5DDB9"));
+    private static readonly IBrush MyRowBrush = new SolidColorBrush(Color.Parse("#673E8E41"));
     private readonly Dictionary<Track, Button> _tabs = [];
     private Track _track = Track.Suburbs;
 
@@ -108,7 +108,7 @@ public sealed partial class TrackTopPopup : UserControl
             Text = text,
             FontSize = 32,
             FontWeight = weight,
-            Foreground = Brushes.Black,
+            Foreground = Brushes.White,
             TextAlignment = alignment,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
@@ -124,7 +124,7 @@ public sealed partial class TrackTopPopup : UserControl
         {
             Text = text,
             FontSize = 30,
-            Foreground = Brushes.DimGray,
+            Foreground = Brushes.White,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 60, 0, 0),
         });

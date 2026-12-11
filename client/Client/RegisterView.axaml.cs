@@ -12,9 +12,9 @@ namespace RoadFighter.Client;
 /// </summary>
 public sealed partial class RegisterView : UserControl
 {
-    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#B3261E"));
-    private static readonly IBrush SuccessBrush = new SolidColorBrush(Color.Parse("#2E7D32"));
-    private static readonly IBrush InfoBrush = new SolidColorBrush(Color.Parse("#555555"));
+    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#FFABAD"));
+    private static readonly IBrush SuccessBrush = new SolidColorBrush(Color.Parse("#B4E6A7"));
+    private static readonly IBrush InfoBrush = Brushes.White;
 
     private ServerConnection? _server;
     private bool _busy;

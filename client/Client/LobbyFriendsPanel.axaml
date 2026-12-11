@@ -5,7 +5,7 @@
   <StackPanel Spacing="12">
     <StackPanel x:Name="Rows" Spacing="9" />
     <!-- Короткое сообщение после нажатия «+»: «Приглашение отправлено» или ошибка -->
-    <TextBlock x:Name="Notice" FontSize="20" Foreground="#333333" TextWrapping="Wrap" Width="230"
+    <TextBlock x:Name="Notice" FontSize="20" Foreground="White" TextWrapping="Wrap" Width="230"
                IsVisible="False" />
   </StackPanel>
 </UserControl>

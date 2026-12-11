@@ -13,7 +13,7 @@ public sealed class RacePresenter
     private readonly ServerConnection _server;
     private readonly GameView _game;
     private IReadOnlyList<RoomPlayerInfo> _players = [];
-    private long _opponentId;
+    private long _humanOpponentId;
     private Track _roomTrack = Track.Suburbs;
 
     public RacePresenter(ServerConnection server, GameView game, RoomChat chat)
@@ -52,7 +52,7 @@ public sealed class RacePresenter
     public void Stop()
     {
         _players = [];
-        _opponentId = 0;
+        _humanOpponentId = 0;
         _roomTrack = Track.Suburbs;
         _game.Stop();
         _game.IsVisible = false;
@@ -65,7 +65,7 @@ public sealed class RacePresenter
             case RoomStateMessage state:
                 _players = state.Players;
                 _roomTrack = state.Room.Track;
-                if (_game.IsRaceInProgress && _opponentId != 0 && state.Players.All(p => p.UserId != _opponentId))
+                if (_game.IsRaceInProgress && _humanOpponentId != 0 && state.Players.All(p => p.UserId != _humanOpponentId))
                     _game.SetOpponentLeft();
                 break;
 
@@ -77,7 +77,7 @@ public sealed class RacePresenter
                 if (!_game.IsRaceInProgress)
                     ShowCountdown(0); // отсчёт пропустили (например, он нулевой) — всё равно готовим поле
                 var myId = _server.Session?.UserId ?? 0;
-                _opponentId = started.Participants.FirstOrDefault(p => p.UserId != myId)?.UserId ?? 0;
+                _humanOpponentId = started.Participants.FirstOrDefault(p => !p.IsBot && p.UserId != myId)?.UserId ?? 0;
                 _game.StartRace(started, myId);
                 break;
 
@@ -101,7 +101,7 @@ public sealed class RacePresenter
         // соперник — первый другой игрок комнаты (в команде их двое)
         var myId = _server.Session?.UserId;
         var opponent = _players.FirstOrDefault(p => p.UserId != myId);
-        _opponentId = opponent?.UserId ?? 0;
+        _humanOpponentId = opponent?.UserId ?? 0;
 
         _game.IsVisible = true;
         _game.ShowCountdown(seconds, _server.Session?.Login ?? "Вы", opponent?.Login ?? "Соперник", _roomTrack);

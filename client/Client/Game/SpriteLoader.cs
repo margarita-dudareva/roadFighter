@@ -13,6 +13,10 @@ public static class SpriteLoader
 {
     private const byte AlphaThreshold = 24;
 
+    /// <summary>Обрезает прозрачные поля для размещения спрайта в интерфейсе.</summary>
+    public static CroppedBitmap CropToVisibleBounds(Bitmap bitmap) =>
+        new() { Source = bitmap, SourceRect = VisibleBounds(bitmap) };
+
     /// <param name="uri">avares://… путь к картинке.</param>
     /// <param name="targetHeight">Высота результата в пикселях виртуального экрана.</param>
     /// <param name="rotate180">Развернуть картинку (машина, нарисованная носом вниз, поедет вверх).</param>

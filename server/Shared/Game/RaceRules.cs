@@ -48,7 +48,7 @@ public static class RaceRules
     public const double MudChance = 0.45;
     public const int FirstMudPiece = 2;
 
-    // Очки за заезд: места расставляются по очкам, поэтому они тем больше, чем быстрее заезд
+    // Базовые очки за время заезда. Штрафы за препятствия учитываются в Racer.Score.
     public const int MaxRaceScore = 3000;
     public const int ScorePerSecond = 10;
     public const int MinRaceScore = 10;

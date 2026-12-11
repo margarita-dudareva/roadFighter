@@ -52,7 +52,8 @@ internal sealed class SuburbsTrackProfile : TrackProfile
             // Авария у разделительной полосы или у правого края.
             new(new SpriteSize(57, 62), 2, [new(144), new(RoadRight)]),
             // Пешеход переходит с обочины на обочину при приближении машины.
-            new(new SpriteSize(17, 18), 3, [new(RoadLeft - 9, RoadRight + 9), new(RoadRight + 9, RoadLeft - 9)], CrossingSpeed: 77f),
+            new(new SpriteSize(17, 18), 3, [new(RoadLeft - 9, RoadRight + 9), new(RoadRight + 9, RoadLeft - 9)],
+                CrossingSpeed: 77f, ScorePenalty: 100),
         ],
     };
 }

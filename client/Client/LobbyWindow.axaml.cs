@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using RoadFighter.Client.Game;
 using RoadFighter.Client.Network;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
@@ -19,7 +20,7 @@ public sealed partial class LobbyWindow : Window
     public LobbyWindow()
     {
         InitializeComponent();
-        CarImage.Source = CarImages.Lobby(ItemCodes.StarterCar); // пока у всех стартовая машина
+        CarImage.Source = SpriteLoader.CropToVisibleBounds(CarImages.Lobby(ItemCodes.StarterCar));
         KeyDown += OnKeyDown;
         Closed += (_, _) => _server.Dispose();
 

@@ -9,8 +9,8 @@ namespace RoadFighter.Client;
 /// <summary>Экран входа: логин и пароль, Enter — войти. Ошибки показываются под полями.</summary>
 public sealed partial class LoginView : UserControl
 {
-    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#B3261E"));
-    private static readonly IBrush InfoBrush = new SolidColorBrush(Color.Parse("#555555"));
+    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#FFABAD"));
+    private static readonly IBrush InfoBrush = Brushes.White;
 
     private ServerConnection? _server;
     private bool _busy;

@@ -2,9 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RoadFighter.Client.RoomChatPanel">
   <!-- Чат команды в лобби: видят только игроки комнаты. Enter — отправить, Esc — убрать фокус из строки ввода -->
-  <Border Background="#F3F8EF" BorderBrush="Black" BorderThickness="1" CornerRadius="14" Padding="18,12">
+  <Border Background="{DynamicResource MenuPanelBrush}" BorderBrush="{DynamicResource MenuPanelBorderBrush}"
+          BorderThickness="1" CornerRadius="14" Padding="18,12">
     <Grid RowDefinitions="Auto,*,Auto">
-      <TextBlock Text="Чат команды" FontSize="30" FontWeight="Bold" Foreground="Black" />
+      <TextBlock Text="Чат команды" FontSize="30" FontWeight="Bold" Foreground="White" />
       <ScrollViewer x:Name="Scroll" Grid.Row="1" Margin="0,8" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="Lines" Spacing="4" />
       </ScrollViewer>

@@ -351,7 +351,7 @@ internal sealed class GameSession : IAsyncDisposable
             RaceRules.TickRate,
             _race.Participants
                 .Select(p => new RaceParticipantInfo(p.Id, p.Login, p.IsBot,
-                    p.Racer.Stats.MaxSpeed, p.Racer.Stats.Acceleration, p.Racer.Stats.SteerSpeed, p.Racer.Stats.FuelCapacity))
+                    p.Racer.Stats.MaxSpeed, p.Racer.Stats.Acceleration, p.Racer.Stats.SteerSpeed))
                 .ToList()));
         BroadcastStateLocked();
     }
@@ -402,7 +402,7 @@ internal sealed class GameSession : IAsyncDisposable
     }
 
     /// <summary>
-    /// Места: доехавшие — по времени заезда (оно же определяет очки), за ними не доехавшие — кто дальше уехал.
+    /// Места: доехавшие — по времени заезда, за ними не доехавшие — кто дальше уехал.
     /// Вышедшие из комнаты во время заезда в итоги не попадают.
     /// </summary>
     private List<RaceStanding> BuildStandingsLocked()

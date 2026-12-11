@@ -2,6 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RoadFighter.Client.App"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="MenuPanelBrush" Color="#BF1B1427" />
+    <SolidColorBrush x:Key="MenuPanelBorderBrush" Color="#80FFFFFF" />
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
   </Application.Styles>

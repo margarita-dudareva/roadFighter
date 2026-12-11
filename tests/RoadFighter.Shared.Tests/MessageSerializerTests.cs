@@ -79,15 +79,15 @@ public class MessageSerializerTests
         new StartGameMessage(Token),
         new GameCountdownMessage(5, 3),
         new RaceStartedMessage(5, 180, -123456789, Track.Forest, 30, 30,
-            [new RaceParticipantInfo(11, "alice", false, 360, 140, 110, 70), new RaceParticipantInfo(-1, "Бот", true, 331.2f, 140, 110, 70)]),
+            [new RaceParticipantInfo(11, "alice", false, 360, 140, 110), new RaceParticipantInfo(-1, "Бот", true, 331.2f, 140, 110)]),
         new RaceResultsMessage(5, [new RaceResultEntry(11, "alice", 1, 1500, true, 200, 61_010), new RaceResultEntry(12, "bob", 2, 0, false, 0)]),
 
         new PlayerInputMessage(Token, 41, [0, 1, 5, 9, 255]),
         new RaceSnapshotMessage(5, 120,
         [
-            new RacerSnapshotEntry(11, 118, new RacerState(1234.5f, 300, 161.25f, -12.5f, 4, 66, 0.3f, 0, 1.2f, 0, -1, 7, 2, 1, false, false,
+            new RacerSnapshotEntry(11, 118, new RacerState(1234.5f, 300, 161.25f, -12.5f, 4, 0.3f, 0, 1.2f, 0, -1, 7, 2, 1, false,
                 [121f, 226f], [true, false])),
-            new RacerSnapshotEntry(-1, 0, new RacerState(0, 0, 177, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, Finished: true, OutOfFuel: true, [], [])),
+            new RacerSnapshotEntry(-1, 0, new RacerState(0, 0, 177, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, Finished: true, [], [])),
         ]),
         new GetTrackTopMessage(Token, Track.Suburbs, 10),
         new TrackTopMessage(Track.Suburbs, [new TrackTopEntry(1, 2, "bob", 31_250, 5), new TrackTopEntry(2, 1, "alice", 33_010, 6)]),

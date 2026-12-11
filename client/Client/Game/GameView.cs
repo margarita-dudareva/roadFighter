@@ -37,8 +37,6 @@ public sealed class GameView : Control
 
     private static readonly IBrush ShadeBrush = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0));
     private static readonly IBrush ChatBrush = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
-    private static readonly IBrush FuelBrush = new SolidColorBrush(Color.Parse("#F5B642"));
-    private static readonly IBrush FuelLowBrush = new SolidColorBrush(Color.Parse("#E0533D"));
 
     private readonly HashSet<Key> _pressed = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -346,7 +344,7 @@ public sealed class GameView : Control
         }
     }
 
-    /// <summary>Рисует дорогу, грязь, декор, препятствия, поток машин, машину игрока и HUD (скорость, время, топливо).</summary>
+    /// <summary>Рисует дорогу, препятствия, машины и показатели скорости и времени.</summary>
     private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time)
     {
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
@@ -358,20 +356,9 @@ public sealed class GameView : Control
         _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now);
 
         var status = racer.Flags.HasFlag(RacerFlags.Finished) ? $"ФИНИШ {racer.RaceTime:F2} c"
-            : racer.Flags.HasFlag(RacerFlags.OutOfFuel) ? "СОШЁЛ — кончилось топливо"
             : $"{racer.Speed / racer.MaxSpeed * 100:F0}%  {racer.RaceTime:F1} c";
         DrawText(context, name, offsetX + 6, 4, 12, Brushes.White);
         DrawText(context, status, offsetX + 6, 20, 14, Brushes.White);
-        DrawFuel(context, offsetX + 6, 40, racer);
-    }
-
-    /// <summary>Полоска топлива: краснеет, когда остаётся меньше четверти бака.</summary>
-    private static void DrawFuel(DrawingContext context, double x, double y, IRacerView racer)
-    {
-        const double width = 60, height = 5;
-        var share = racer.FuelCapacity > 0 ? Math.Clamp(racer.Fuel / racer.FuelCapacity, 0, 1) : 0;
-        context.FillRectangle(ShadeBrush, new Rect(x, y, width, height));
-        context.FillRectangle(share < 0.25 ? FuelLowBrush : FuelBrush, new Rect(x, y, width * share, height));
     }
 
     /// <summary>Отсчёт «3, 2, 1» до старта и «СТАРТ!» в первую секунду заезда.</summary>

@@ -16,9 +16,10 @@ public readonly record struct ObstaclePlacement(int StartX, int? EndX = null, Ob
 
 /// <summary>Вид препятствия: размер, количество, расположение и реакция на столкновение.</summary>
 /// <param name="Count">Среднее количество за заезд. Дробные значения округляются по seed заезда.</param>
+/// <param name="ScorePenalty">Сколько очков снимается за столкновение с одним таким препятствием.</param>
 public sealed record ObstacleDefinition(
     SpriteSize Size, double Count, IReadOnlyList<ObstaclePlacement> Placements,
-    float CrossingSpeed = 0, bool SpinsCar = false, bool IsSlippery = false);
+    float CrossingSpeed = 0, bool SpinsCar = false, bool IsSlippery = false, int ScorePenalty = 0);
 
 /// <summary>
 /// Всё, что нужно логике заезда об одной трассе: геометрия дороги, полосы потока, размеры машин, грязи

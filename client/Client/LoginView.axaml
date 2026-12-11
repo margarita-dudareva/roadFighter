@@ -2,30 +2,30 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RoadFighter.Client.LoginView">
   <UserControl.Resources>
-    <!-- Поля как на макете: без рамки и фона, только чёрная линия снизу -->
+    <!-- Поля как на макете: без рамки и фона, только светлая линия снизу -->
     <Thickness x:Key="TextControlBorderThemeThickness">0,0,0,3</Thickness>
     <Thickness x:Key="TextControlBorderThemeThicknessFocused">0,0,0,3</Thickness>
     <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
     <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
     <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
-    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Black" />
-    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Black" />
-    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Black" />
-    <SolidColorBrush x:Key="TextControlForeground" Color="Black" />
-    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="Black" />
-    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="Black" />
-    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="Black" />
-    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="Black" />
-    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#8A8A8A" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="White" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="White" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="White" />
+    <SolidColorBrush x:Key="TextControlForeground" Color="White" />
+    <SolidColorBrush x:Key="TextControlForegroundPointerOver" Color="White" />
+    <SolidColorBrush x:Key="TextControlForegroundFocused" Color="White" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="White" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="White" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#D0C8D6" />
   </UserControl.Resources>
 
   <!-- Экран входа (координаты по макету 1920×1080) -->
   <Grid>
-    <TextBlock Text="Вход" FontSize="64" FontWeight="SemiBold" Foreground="Black"
+    <TextBlock Text="Вход" FontSize="64" FontWeight="SemiBold" Foreground="White"
                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,366,0,0" />
 
-    <!-- Подписи неизменяемы; вводить данные можно только в строки с чёрной линией под ними -->
-    <TextBlock Text="Логин (имя игрока)" FontSize="46" FontWeight="Medium" Foreground="Black"
+    <!-- Подписи неизменяемы; вводить данные можно только в строки с светлой линией под ними -->
+    <TextBlock Text="Логин (имя игрока)" FontSize="46" FontWeight="Medium" Foreground="White"
                IsHitTestVisible="False"
                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,517,0,0" />
     <TextBox x:Name="LoginBox" MaxLength="32"
@@ -34,7 +34,7 @@
              Padding="0,0,0,2" CornerRadius="0"
              HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,571,0,0" />
 
-    <TextBlock Text="Пароль" FontSize="46" FontWeight="Medium" Foreground="Black"
+    <TextBlock Text="Пароль" FontSize="46" FontWeight="Medium" Foreground="White"
                IsHitTestVisible="False"
                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,665,0,0" />
     <TextBox x:Name="PasswordBox" PasswordChar="●" MaxLength="128"
@@ -44,12 +44,12 @@
              HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,721,0,0" />
 
     <!-- Ошибка входа / состояние подключения -->
-    <TextBlock x:Name="Status" FontSize="26" Foreground="#B3261E" TextAlignment="Center"
+    <TextBlock x:Name="Status" FontSize="26" Foreground="#FFABAD" TextAlignment="Center"
                TextWrapping="Wrap" Width="700"
                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,795,0,0" />
 
     <TextBlock x:Name="RegisterLink" Text="Зарегистрироваться" Cursor="Hand"
-               FontSize="32" FontWeight="SemiBold" Foreground="Black"
+               FontSize="32" FontWeight="SemiBold" Foreground="White"
                HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,862,0,0" />
   </Grid>
 </UserControl>

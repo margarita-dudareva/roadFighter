@@ -34,12 +34,12 @@ internal static class MessageFormatter
         RoomChatBroadcastMessage m => $"[комната #{m.RoomId}] {m.SenderLogin}: {m.Text}",
         RaceSnapshotMessage m => $"Заезд, {m.Tick / (float)Shared.Game.RaceRules.TickRate:F0} c: " +
                                  string.Join("; ", m.Racers.Select(r =>
-                                     $"{r.UserId}: {r.State.Distance:F0} px, {r.State.Speed:F0} px/c, топливо {r.State.Fuel:F0}, ударов {r.State.Hits} {r.State.Flags}")),
+                                     $"{r.UserId}: {r.State.Distance:F0} px, {r.State.Speed:F0} px/c, ударов {r.State.Hits} {r.State.Flags}")),
         TrackTopMessage m => FormatList($"Топ трассы «{Tracks.Name(m.Track)}»", m.Entries, e => $"{e.Rank,3}. {e.Login,-20} {Tracks.FormatTime(e.RaceTimeMs)}"),
         RaceResultsMessage m => FormatList(
             $"Итоги гонки в комнате #{m.RoomId}",
             m.Results,
-            r => $"{r.Place}. {r.Login,-20} {(r.Finished ? r.Score.ToString() : "сошёл"),8}  {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "—"),8}  +{r.CoinsEarned} монет"),
+            r => $"{r.Place}. {r.Login,-20} {(r.Finished ? r.Score.ToString() : "не доехал"),8}  {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "—"),8}  +{r.CoinsEarned} монет"),
         AchievementUnlockedMessage m => $"Новое достижение: {m.Achievement.Code}!",
         _ => MaskTokens(message.ToString()!),
     };

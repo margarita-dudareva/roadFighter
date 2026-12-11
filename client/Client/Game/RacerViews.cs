@@ -13,8 +13,6 @@ public interface IRacerView
     float Speed { get; }
     float MaxSpeed { get; }
     float RaceTime { get; }
-    float Fuel { get; }
-    float FuelCapacity { get; }
     RacerFlags Flags { get; }
     /// <summary>Положение препятствия для этой машины (пешеходы идут, когда она подъезжает).</summary>
     float ObstacleX(int index);
@@ -59,8 +57,6 @@ public sealed class PredictedRacer : IRacerView
     public float Speed => _racer.Speed;
     public float MaxSpeed => _racer.Stats.MaxSpeed;
     public float RaceTime => _racer.RaceTime;
-    public float Fuel => _racer.Fuel;
-    public float FuelCapacity => _racer.Stats.FuelCapacity;
     public RacerFlags Flags => _racer.Flags;
     public float ObstacleX(int index) => _racer.ObstacleX(index);
 
@@ -134,8 +130,6 @@ public sealed class RemoteRacer : IRacerView
         Distance = _targetDistance = RaceRules.StartDistance;
         CarX = _targetX = world.Layout.PlayerStartX;
         MaxSpeed = stats.MaxSpeed;
-        FuelCapacity = stats.FuelCapacity;
-        Fuel = stats.FuelCapacity;
         StartX = world.Obstacles.Select(o => (float)o.Placement.StartX).ToArray();
     }
 
@@ -144,8 +138,6 @@ public sealed class RemoteRacer : IRacerView
     public float Speed => _state?.Speed ?? 0;
     public float MaxSpeed { get; }
     public float RaceTime => _state?.RaceTime ?? 0;
-    public float Fuel { get; private set; }
-    public float FuelCapacity { get; }
     public RacerFlags Flags => _state?.Flags ?? RacerFlags.None;
     private float[] StartX { get; }
     public float ObstacleX(int index) =>
@@ -160,7 +152,6 @@ public sealed class RemoteRacer : IRacerView
         }
         _targetDistance = state.Distance;
         _targetX = state.CarX;
-        Fuel = state.Fuel;
         _state = state;
     }
 

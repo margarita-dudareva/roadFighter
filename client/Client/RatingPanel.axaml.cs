@@ -54,7 +54,7 @@ public sealed partial class RatingPanel : UserControl
         Text = text,
         FontSize = size,
         FontWeight = weight,
-        Foreground = Brushes.Black,
+        Foreground = Brushes.White,
         TextAlignment = TextAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Center,
     };

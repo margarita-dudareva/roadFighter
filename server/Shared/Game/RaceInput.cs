@@ -24,8 +24,7 @@ public readonly record struct RaceInput(bool Throttle, bool Brake, int Steer)
 /// Характеристики машины. Базовые — у стартовой машины; улучшения из магазина их повышают.
 /// Сервер считает физику с ними, клиент — то же самое для предсказания своей машины.
 /// </summary>
-public sealed record CarStats(float MaxSpeed, float Acceleration, float SteerSpeed, float FuelCapacity)
+public sealed record CarStats(float MaxSpeed, float Acceleration, float SteerSpeed)
 {
-    /// <summary>Бак 80 единиц: вся трасса — ~45, удар — 3, так что топлива хватает, если не биться больше ~10 раз.</summary>
-    public static CarStats Base { get; } = new(360f, 140f, 110f, 80f);
+    public static CarStats Base { get; } = new(360f, 140f, 110f);
 }

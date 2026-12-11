@@ -103,23 +103,7 @@ public class RaceSimulationTests
     }
 
     [Fact]
-    public void FuelRunsOut_CarStopsAndRetires()
-    {
-        var world = new RaceWorld(TrackLayout.For(Track.Suburbs), 3);
-        var racer = new Racer(world, CarStats.Base with { FuelCapacity = 1 });
-
-        for (var tick = 0; tick < 300 && !racer.IsDone; tick++)
-            racer.Step(Gas, tick * RaceRules.TickSeconds);
-
-        Assert.True(racer.OutOfFuel);
-        Assert.False(racer.Finished);
-        Assert.Equal(0, racer.Fuel);
-        Assert.Equal(0, racer.Speed);
-        Assert.True(racer.Flags.HasFlag(RacerFlags.OutOfFuel));
-    }
-
-    [Fact]
-    public void HittingTraffic_CostsFuel()
+    public void HittingTraffic_SpinsCar()
     {
         // Газ в пол без руля рано или поздно догоняет попутную машину в своей полосе.
         var world = new RaceWorld(TrackLayout.For(Track.Suburbs), 11);
@@ -128,9 +112,8 @@ public class RaceSimulationTests
             racer.Step(Gas, tick * RaceRules.TickSeconds);
 
         Assert.True(racer.Hits > 0);
-        // расход по пути + штраф за удар (путь чуть меньше Distance: удар отбрасывает машину назад)
-        var byDistance = racer.Distance * Racer.FuelPer1000Px / 1000f;
-        Assert.True(racer.Fuel <= CarStats.Base.FuelCapacity - byDistance - Racer.FuelPerHit * racer.Hits + 0.5f);
+        Assert.True(racer.Flags.HasFlag(RacerFlags.Spinning));
+        Assert.False(racer.Finished);
     }
 
     [Theory]
@@ -144,7 +127,7 @@ public class RaceSimulationTests
         {
             var race = new RaceSimulation(TrackLayout.For(track), seed);
             var bot = race.AddBot(-1, "Бот", CarStats.Base with { MaxSpeed = CarStats.Base.MaxSpeed * 0.92f });
-            while (!bot.Racer.IsDone && race.Time < 180)
+            while (!bot.Racer.Finished && race.Time < 180)
                 race.Step();
             if (bot.Racer.Finished)
                 finished++;

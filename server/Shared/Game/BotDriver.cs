@@ -23,7 +23,7 @@ public sealed class BotDriver
 
     public RaceInput Decide(Racer racer, float time)
     {
-        if (racer.IsDone)
+        if (racer.Finished)
             return RaceInput.None;
 
         var lanes = racer.World.Layout.Lanes;

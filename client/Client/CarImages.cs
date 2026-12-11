@@ -13,7 +13,7 @@ public static class CarImages
 {
     private static readonly Dictionary<string, (string Lobby, string Game)> Files = new()
     {
-        [ItemCodes.StarterCar] = ("skin1_side.png", "b2ed86c3-caf0-4fce-a0f8-4a6ba8751bee.png"),
+        [ItemCodes.StarterCar] = ("skin1_side.png", "skin1_above.png"),
     };
 
     /// <summary>Картинка машины для лобби. Неизвестный код — стартовая машина.</summary>

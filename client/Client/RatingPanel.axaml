@@ -5,7 +5,7 @@
   <StackPanel Spacing="25" Margin="0,19,0,0">
     <TextBlock Text="Рейтинг"
                FontSize="48" FontWeight="Bold"
-               Foreground="Black" HorizontalAlignment="Center" />
+               Foreground="White" HorizontalAlignment="Center" />
     <!-- Строки трасс добавляются из RatingPanel.axaml.cs -->
     <StackPanel x:Name="TrackList" Spacing="27" />
   </StackPanel>

@@ -14,8 +14,6 @@ public enum RacerFlags : byte
     /// <summary>Неуязвимость после удара (машина мигает).</summary>
     Blinking = 4,
     Finished = 8,
-    /// <summary>Кончилось топливо: машина остановилась и сошла с дистанции.</summary>
-    OutOfFuel = 16,
 }
 
 /// <summary>
@@ -26,7 +24,6 @@ public enum RacerFlags : byte
 /// тормозит; касание боком — короткий занос и отброс в сторону. После удара машина полторы секунды мигает
 /// и неуязвима. Грязь — занос в сторону: руль слушается хуже, скорость падает. Авария и пешеход снижают
 /// скорость вдвое и ограничивают разгон на три секунды. Удар о лесовоз закручивает машину и тормозит её.
-/// Топливо тратится на пройденный путь и при ударах о машины потока. Когда оно кончается, машина сходит с дистанции.
 /// </para>
 /// </summary>
 public sealed class Racer
@@ -67,11 +64,6 @@ public sealed class Racer
     public const float SkidMaxSpeedFactor = 0.6f;
     public const int MudInset = 4;
 
-    // Топливо: тратится на пройденный путь (вся трасса ~45 единиц) и на удары о машины потока.
-    // Расход по пути, а не по времени, — чтобы медленная трасса с плотным потоком не «съедала» бак у аккуратного водителя.
-    public const float FuelPer1000Px = 4.2f;
-    public const float FuelPerHit = 3f;
-
     private readonly RaceWorld _world;
     private readonly List<TrafficCar> _cars = new();
     private readonly List<MudPatch> _mud = new();
@@ -98,12 +90,8 @@ public sealed class Racer
     /// <summary>X центра машины внутри своей половины экрана.</summary>
     public float CarX { get; private set; }
     public bool Finished { get; private set; }
-    public bool OutOfFuel { get; private set; }
-    /// <summary>Финишировал или сошёл — управлять машиной больше нельзя.</summary>
-    public bool IsDone => Finished || OutOfFuel;
     /// <summary>Время заезда в секундах (по тикам симуляции); после финиша не меняется.</summary>
     public float RaceTime { get; private set; }
-    public float Fuel { get; private set; }
     /// <summary>Удары о машины потока.</summary>
     public int Hits { get; private set; }
     /// <summary>Заносы на грязи.</summary>
@@ -111,14 +99,27 @@ public sealed class Racer
     public float SpinTime { get; private set; }
     public float SkidTime { get; private set; }
     public float BlinkTime { get; private set; }
-    public int Score => RaceRules.ScoreFor(RaceTime);
+    public int Score
+    {
+        get
+        {
+            var score = RaceRules.ScoreFor(RaceTime);
+            // Столкновения уже хранятся в состоянии заезда и восстанавливаются из снапшота.
+            for (var i = 0; i < _obstacleHit.Length; i++)
+            {
+                if (_obstacleHit[i])
+                    score -= _world.Layout.Obstacles[_world.Obstacles[i].Kind].ScorePenalty;
+            }
+
+            return Math.Max(RaceRules.MinRaceScore, score);
+        }
+    }
 
     public RacerFlags Flags =>
         (SpinTime > 0 ? RacerFlags.Spinning : 0)
         | (SkidTime > 0 ? RacerFlags.Skidding : 0)
         | (BlinkTime > 0 ? RacerFlags.Blinking : 0)
-        | (Finished ? RacerFlags.Finished : 0)
-        | (OutOfFuel ? RacerFlags.OutOfFuel : 0);
+        | (Finished ? RacerFlags.Finished : 0);
 
     public float CarBottom => RaceRules.CarBottom(Distance);
 
@@ -130,9 +131,8 @@ public sealed class Racer
         Distance = RaceRules.StartDistance;
         Speed = 0;
         CarX = _world.Layout.PlayerStartX;
-        Finished = OutOfFuel = false;
+        Finished = false;
         RaceTime = 0;
-        Fuel = Stats.FuelCapacity;
         Hits = Skids = 0;
         SpinTime = SkidTime = BlinkTime = 0;
         _velX = 0;
@@ -154,9 +154,9 @@ public sealed class Racer
         SkidTime = Math.Max(0, SkidTime - Dt);
         BlinkTime = Math.Max(0, BlinkTime - Dt);
 
-        if (IsDone)
+        if (Finished)
         {
-            // после финиша (или без топлива) управление отключено: машина катится и плавно тормозит до остановки
+            // После финиша управление отключено: машина катится и плавно тормозит до остановки.
             Speed = Math.Max(0, Speed - FinishBrakeDeceleration * Dt);
             MoveSideways(0);
             Distance += Speed * Dt;
@@ -166,7 +166,7 @@ public sealed class Racer
         RaceTime += Dt;
         var spinning = SpinTime > 0;
         var skidding = SkidTime > 0;
-        var throttle = input.Throttle && !spinning && Fuel > 0;
+        var throttle = input.Throttle && !spinning;
 
         var slowdownTime = Math.Min(Dt, _slowdownRemaining);
         if (throttle)
@@ -196,7 +196,6 @@ public sealed class Racer
         MoveSideways(steer);
 
         Distance += Speed * Dt;
-        Fuel = Math.Max(0, Fuel - Speed * Dt * FuelPer1000Px / 1000f);
 
         HitObstacles(previousX, previousDistance);
         HitTraffic(time);
@@ -204,13 +203,11 @@ public sealed class Racer
 
         if (Distance >= _world.Layout.FinishDistance)
             Finished = true; // время заезда зафиксировано, машина докатывается сама
-        else if (Fuel <= 0 && Speed <= 0)
-            OutOfFuel = true;
     }
 
     public RacerState Capture() => new(
-        Distance, Speed, CarX, _velX, RaceTime, Fuel, SpinTime, SkidTime, BlinkTime, _slowdownRemaining,
-        (sbyte)_skidDir, _lastMudId, Hits, Skids, Finished, OutOfFuel,
+        Distance, Speed, CarX, _velX, RaceTime, SpinTime, SkidTime, BlinkTime, _slowdownRemaining,
+        (sbyte)_skidDir, _lastMudId, Hits, Skids, Finished,
         (float[])_obstacleX.Clone(), (bool[])_obstacleHit.Clone());
 
     /// <summary>Ставит машину в присланное сервером состояние (для сверки предсказания).</summary>
@@ -221,7 +218,6 @@ public sealed class Racer
         CarX = s.CarX;
         _velX = s.VelX;
         RaceTime = s.RaceTime;
-        Fuel = s.Fuel;
         SpinTime = s.SpinTime;
         SkidTime = s.SkidTime;
         BlinkTime = s.BlinkTime;
@@ -231,7 +227,6 @@ public sealed class Racer
         Hits = s.Hits;
         Skids = s.Skids;
         Finished = s.Finished;
-        OutOfFuel = s.OutOfFuel;
         for (var i = 0; i < _obstacleX.Length && i < s.ObstacleX.Length; i++)
         {
             _obstacleX[i] = s.ObstacleX[i];
@@ -349,7 +344,6 @@ public sealed class Racer
             StartCollisionSpin(side * FrontKick, SpinDuration);
         }
 
-        Fuel = Math.Max(0, Fuel - FuelPerHit);
         Hits++;
     }
 
@@ -395,27 +389,26 @@ public sealed class Racer
 
 /// <summary>Полное состояние машины — сервер присылает его в снапшотах, клиент по нему сверяет своё предсказание.</summary>
 public sealed record RacerState(
-    float Distance, float Speed, float CarX, float VelX, float RaceTime, float Fuel,
+    float Distance, float Speed, float CarX, float VelX, float RaceTime,
     float SpinTime, float SkidTime, float BlinkTime, float SlowdownRemaining,
-    sbyte SkidDir, int LastMudId, int Hits, int Skids, bool Finished, bool OutOfFuel,
+    sbyte SkidDir, int LastMudId, int Hits, int Skids, bool Finished,
     float[] ObstacleX, bool[] ObstacleHit)
 {
     public RacerFlags Flags =>
         (SpinTime > 0 ? RacerFlags.Spinning : 0)
         | (SkidTime > 0 ? RacerFlags.Skidding : 0)
         | (BlinkTime > 0 ? RacerFlags.Blinking : 0)
-        | (Finished ? RacerFlags.Finished : 0)
-        | (OutOfFuel ? RacerFlags.OutOfFuel : 0);
+        | (Finished ? RacerFlags.Finished : 0);
 
     public void Write(PayloadWriter writer)
     {
-        foreach (var value in new[] { Distance, Speed, CarX, VelX, RaceTime, Fuel, SpinTime, SkidTime, BlinkTime, SlowdownRemaining })
+        foreach (var value in new[] { Distance, Speed, CarX, VelX, RaceTime, SpinTime, SkidTime, BlinkTime, SlowdownRemaining })
             writer.WriteSingle(value);
         writer.WriteByte((byte)SkidDir);
         writer.WriteInt32(LastMudId);
         writer.WriteUInt16((ushort)Math.Clamp(Hits, 0, ushort.MaxValue));
         writer.WriteUInt16((ushort)Math.Clamp(Skids, 0, ushort.MaxValue));
-        writer.WriteByte((byte)((Finished ? 1 : 0) | (OutOfFuel ? 2 : 0)));
+        writer.WriteBool(Finished);
         writer.WriteByte((byte)ObstacleX.Length);
         for (var i = 0; i < ObstacleX.Length; i++)
         {
@@ -426,14 +419,14 @@ public sealed record RacerState(
 
     public static RacerState Read(ref PayloadReader reader)
     {
-        var floats = new float[10];
+        var floats = new float[9];
         for (var i = 0; i < floats.Length; i++)
             floats[i] = reader.ReadSingle();
         var skidDir = (sbyte)reader.ReadByte();
         var lastMud = reader.ReadInt32();
         var hits = reader.ReadUInt16();
         var skids = reader.ReadUInt16();
-        var done = reader.ReadByte();
+        var finished = reader.ReadBool();
         var count = reader.ReadByte();
         var obstacleX = new float[count];
         var obstacleHit = new bool[count];
@@ -444,7 +437,7 @@ public sealed record RacerState(
         }
 
         return new RacerState(
-            floats[0], floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7], floats[8], floats[9],
-            skidDir, lastMud, hits, skids, (done & 1) != 0, (done & 2) != 0, obstacleX, obstacleHit);
+            floats[0], floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7], floats[8],
+            skidDir, lastMud, hits, skids, finished, obstacleX, obstacleHit);
     }
 }

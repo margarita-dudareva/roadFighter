@@ -5,10 +5,10 @@
   <Grid>
     <Border Background="#66000000" />
 
-    <Border Width="640" Height="300" Background="#DDEBD5" BorderBrush="Black" BorderThickness="2"
+    <Border Width="640" Height="300" Background="{DynamicResource MenuPanelBrush}" BorderBrush="{DynamicResource MenuPanelBorderBrush}" BorderThickness="2"
             HorizontalAlignment="Center" VerticalAlignment="Center">
       <StackPanel Spacing="40" VerticalAlignment="Center" Margin="40,0">
-        <TextBlock x:Name="Message" FontSize="34" FontWeight="SemiBold" Foreground="Black"
+        <TextBlock x:Name="Message" FontSize="34" FontWeight="SemiBold" Foreground="White"
                    TextAlignment="Center" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Spacing="40" HorizontalAlignment="Center">
           <Button x:Name="YesButton" Content="да" Width="160" Height="56" FontSize="24" FontWeight="Bold"

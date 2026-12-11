@@ -5,7 +5,7 @@ using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Server.Tests;
 
-/// <summary>Чат комнаты, общий seed заезда, ввод игроков и снапшоты сервера (протокол v6).</summary>
+/// <summary>Чат комнаты, общий seed заезда, ввод игроков и снапшоты сервера.</summary>
 public class RaceSyncAndChatTests
 {
     [Fact]

@@ -4,15 +4,15 @@
   <!-- Экран рекордов: топ-10 по времени на выбранной трассе (лучший заезд каждого игрока) -->
   <Grid>
     <Border x:Name="Backdrop" Background="#66000000" />
-    <Border Width="1000" Height="900" Background="#DDEBD5" BorderBrush="#21291D" BorderThickness="2"
+    <Border Width="1000" Height="900" Background="{DynamicResource MenuPanelBrush}" BorderBrush="{DynamicResource MenuPanelBorderBrush}" BorderThickness="2"
             HorizontalAlignment="Center" VerticalAlignment="Center">
       <Grid RowDefinitions="Auto,Auto,*" Margin="40,24,40,30">
-        <TextBlock x:Name="Title" FontSize="48" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Center" />
+        <TextBlock x:Name="Title" FontSize="48" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
         <!-- Вкладки трасс -->
         <WrapPanel x:Name="Tabs" Grid.Row="1" HorizontalAlignment="Center" Margin="0,18,0,18" />
         <StackPanel x:Name="Rows" Grid.Row="2" Spacing="10" />
         <Button x:Name="CloseButton" Grid.RowSpan="3" Content="×" Width="46" Height="46" FontSize="32"
-                Background="Transparent" Foreground="Black" Padding="0" Cursor="Hand"
+                Background="Transparent" Foreground="White" Padding="0" Cursor="Hand"
                 AutomationProperties.Name="Закрыть рекорды"
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-12,-26,0" />

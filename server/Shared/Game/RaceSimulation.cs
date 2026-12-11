@@ -84,8 +84,8 @@ public sealed class RaceSimulation
     public int Tick { get; private set; }
     public float Time => Tick * RaceRules.TickSeconds;
 
-    /// <summary>Все живые игроки (не боты, не вышедшие) финишировали или сошли.</summary>
-    public bool AllPlayersDone => _participants.Where(p => !p.IsBot && !p.Left).All(p => p.Racer.IsDone);
+    /// <summary>Все игроки, оставшиеся в комнате, финишировали.</summary>
+    public bool AllPlayersDone => _participants.Where(p => !p.IsBot && !p.Left).All(p => p.Racer.Finished);
 
     public RaceParticipant AddPlayer(long userId, string login, CarStats stats)
     {

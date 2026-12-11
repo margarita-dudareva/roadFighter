@@ -49,7 +49,7 @@ public sealed partial class FriendsListPanel : UserControl
             Text = $"{request.FromLogin} хочет с вами дружить. Добавить в друзья?",
             FontSize = 26,
             FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.Black,
+            Foreground = Brushes.White,
             TextWrapping = TextWrapping.Wrap,
         });
 
@@ -104,7 +104,7 @@ public sealed partial class FriendsListPanel : UserControl
             Text = friend.Login,
             FontSize = 32,
             FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.Black,
+            Foreground = Brushes.White,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 12, 0),
