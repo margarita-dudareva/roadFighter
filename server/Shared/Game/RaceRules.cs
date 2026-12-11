@@ -13,16 +13,6 @@ public static class RaceRules
     public const int PieceWidth = HalfWidth;
     public const int PieceHeight = ScreenHeight;
 
-    // Дорога «Пригорода» (у других трасс свои числа — в TrackLayout)
-    public const int AsphaltLeft = 99;
-    public const int AsphaltRight = 217;
-    public const int OncomingLaneX = 121;
-    public const int OncomingLaneDividerX = 144;
-    public const int ForwardLaneLeftX = 161;
-    public const int ForwardLaneDividerX = 177;
-    public const int ForwardLaneRightX = 197;
-    /// <summary>Нижний край финишной полосы в последнем куске, px от его верха.</summary>
-    public const int FinishLineY = 43;
     public const int DefaultTrackPieces = 30;
 
     // Машина игрока: где она на экране и её хитбокс

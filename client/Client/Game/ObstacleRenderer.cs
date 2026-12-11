@@ -13,12 +13,13 @@ internal sealed class ObstacleRenderer
     public ObstacleRenderer(TrackConfig config)
     {
         var definitions = config.Layout.Obstacles;
-        if (config.ObstacleTextures.Length != definitions.Count)
-            throw new InvalidOperationException($"Трасса {config.Theme}: картинок препятствий {config.ObstacleTextures.Length}, а видов в TrackLayout {definitions.Count}.");
+        var textures = config.Appearance.ObstacleTextures;
+        if (textures.Length != definitions.Count)
+            throw new InvalidOperationException($"Трасса {config.Theme}: картинок препятствий {textures.Length}, а видов в TrackLayout {definitions.Count}.");
 
         _bitmaps = new Bitmap[definitions.Count];
         for (var i = 0; i < definitions.Count; i++)
-            _bitmaps[i] = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.ObstacleTextures[i]}", definitions[i].Size);
+            _bitmaps[i] = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{textures[i]}", definitions[i].Size);
     }
 
     /// <param name="obstacleX">Текущий X препятствия с данным индексом для машины этой половины экрана.</param>

@@ -16,7 +16,7 @@ public sealed class DecorRenderer
 
     public DecorRenderer(TrackConfig config)
     {
-        var names = config.DecorTextures;
+        var names = config.Appearance.DecorTextures;
         _bitmaps = new Bitmap[names.Length];
         _infos = new DecorSpriteInfo[names.Length];
         for (var i = 0; i < names.Length; i++)

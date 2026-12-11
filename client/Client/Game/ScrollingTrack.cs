@@ -22,8 +22,9 @@ public sealed class ScrollingTrack
     public ScrollingTrack(TrackConfig config)
     {
         _config = config;
-        foreach (var name in new[] { config.StartTexture, config.TrackTexture, config.FinishTexture })
-            _textures[name] = LoadPiece(name, name == config.FinishTexture);
+        var appearance = config.Appearance;
+        foreach (var name in new[] { appearance.StartTexture, appearance.TrackTexture, appearance.FinishTexture })
+            _textures[name] = LoadPiece(name, name == appearance.FinishTexture);
     }
 
     /// <summary>Новый заезд на той же теме: картинки те же, но длина трассы (где финиш) может быть другой.</summary>
@@ -69,22 +70,26 @@ public sealed class ScrollingTrack
     /// Загружает кусок и приводит к 320×360 один раз (с качественным сглаживанием), чтобы потом
     /// растягивать готовый кадр nearest-neighbor. Если файл другого размера — пишет предупреждение.
     /// </summary>
-    private Bitmap LoadPiece(string name, bool alignToStartRoad)
+    private Bitmap LoadPiece(string name, bool isFinish)
     {
         var uri = TrackProfiles.TextureUri(_config, name);
         var source = new Bitmap(AssetLoader.Open(uri));
         var target = new PixelSize(TrackConfig.PieceWidth, TrackConfig.PieceHeight);
-        if (name != _config.TrackTexture && _config.EndTileRoadEdges is { } edges)
+        if (name != _config.TrackTexture && _config.Appearance.EndTileRoadEdges is { } edges)
         {
             using (source)
             {
-                var scale = (_config.RoadRight - _config.RoadLeft) / (edges.Right - edges.Left);
-                var x = _config.RoadLeft - edges.Left * scale;
+                var layout = _config.Layout;
+                var scale = (layout.RoadRight - layout.RoadLeft) / (edges.Right - edges.Left);
+                var x = layout.RoadLeft - edges.Left * scale;
                 return ResizePiece(source, target, new Rect(x, 0, source.PixelSize.Width * scale, target.Height));
             }
         }
-        if (alignToStartRoad)
-            return AlignFinish(source, target);
+        if (isFinish && _config.Appearance.FinishAlignment is { } alignment)
+        {
+            using (source)
+                return AlignFinish(source, target, alignment);
+        }
         if (source.PixelSize == target)
             return source;
 
@@ -98,15 +103,14 @@ public sealed class ScrollingTrack
     /// Масштабируем картинку (одинаково по обеим осям) так, чтобы ширина дороги совпала,
     /// сдвигаем дорогу на место и привязываем низ куска к низу — лишнее сверху обрезается.
     /// </summary>
-    private static Bitmap AlignFinish(Bitmap source, PixelSize target)
+    private static Bitmap AlignFinish(Bitmap source, PixelSize target, FinishTileAlignment alignment)
     {
-        var scale = (TrackConfig.StartRoadRightSrc - TrackConfig.StartRoadLeftSrc)
-                    / (TrackConfig.FinishRoadRightSrc - TrackConfig.FinishRoadLeftSrc);
+        var scale = (alignment.Start.Right - alignment.Start.Left) / (alignment.Finish.Right - alignment.Finish.Left);
         var srcW = (float)source.PixelSize.Width;
         var srcH = (float)source.PixelSize.Height;
 
         // прямоугольник, куда ляжет вся картинка, в пикселях исходника
-        var dx = TrackConfig.StartRoadLeftSrc - TrackConfig.FinishRoadLeftSrc * scale;
+        var dx = alignment.Start.Left - alignment.Finish.Left * scale;
         var dy = srcH - srcH * scale;
         var k = target.Width / srcW; // исходник → 320×360 (пропорции у файлов одинаковые)
         var ky = target.Height / srcH;

@@ -1,6 +1,6 @@
-namespace RoadFighter.Client.Game;
+using RoadFighter.Shared.Game;
 
-public enum DecorKind { House, Tree, Bush }
+namespace RoadFighter.Client.Game;
 
 /// <summary>Размер и тип одного спрайта декора (уже после масштабирования). Без привязки к графике.</summary>
 public readonly record struct DecorSpriteInfo(DecorKind Kind, int Width, int Height);
@@ -14,6 +14,7 @@ public readonly record struct DecorItem(int Sprite, int X, int WorldY, int Width
 /// </summary>
 public sealed class DecorSpawner
 {
+    private const int PlacementAttempts = 15;
     private readonly TrackConfig _config;
     private readonly DecorSpriteInfo[] _sprites;
     private readonly Dictionary<int, DecorItem[]> _cache = new();
@@ -41,10 +42,11 @@ public sealed class DecorSpawner
     {
         // Не HashCode.Combine: он случайный для каждого запуска процесса
         var rng = new Random(unchecked(_config.Seed * 73856093 ^ piece * 19349663));
+        var appearance = _config.Appearance;
         var placed = new List<DecorItem>();
         // на кусок и сторону — не больше одного дома
         var houseOnSide = new bool[2];
-        var count = rng.Next(TrackConfig.DecorMinPerPiece, TrackConfig.DecorMaxPerPiece + 1);
+        var count = rng.Next(appearance.DecorMinPerPiece, appearance.DecorMaxPerPiece + 1);
 
         // для проверки наложений учитываем и объекты предыдущего куска (они заходят на границу)
         var neighbours = piece - 1 > 0 ? GetPiece(piece - 1) : Array.Empty<DecorItem>();
@@ -60,11 +62,14 @@ public sealed class DecorSpawner
             }
 
             var info = _sprites[sprite];
-            for (var attempt = 0; attempt < TrackConfig.DecorPlacementAttempts; attempt++)
+            var minX = side == 0 ? -info.Width / 2 : appearance.DecorRightMinX;
+            var maxX = side == 0 ? appearance.DecorLeftMaxX - info.Width : TrackConfig.HalfWidth - info.Width / 2;
+            if (minX > maxX)
+                continue;
+
+            for (var attempt = 0; attempt < PlacementAttempts; attempt++)
             {
-                var x = side == 0
-                    ? rng.Next(-info.Width / 2, TrackConfig.DecorLeftMaxX - info.Width + 1)
-                    : rng.Next(TrackConfig.DecorRightMinX, TrackConfig.HalfWidth - info.Width / 2 + 1);
+                var x = rng.Next(minX, maxX + 1);
                 var worldY = piece * TrackConfig.PieceHeight + rng.Next(TrackConfig.PieceHeight);
                 var item = new DecorItem(sprite, x, worldY, info.Width, info.Height);
 

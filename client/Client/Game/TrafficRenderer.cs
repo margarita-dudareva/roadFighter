@@ -22,7 +22,8 @@ public sealed class TrafficRenderer
 
     public TrafficRenderer(TrackConfig config)
     {
-        var textures = config.TrafficTextures;
+        var appearance = config.Appearance;
+        var textures = appearance.TrafficTextures;
         var sizes = config.Layout.TrafficSprites;
         if (textures.Length != sizes.Count)
             throw new InvalidOperationException($"Трасса {config.Theme}: картинок машин {textures.Length}, а размеров в TrackLayout {sizes.Count}.");
@@ -37,9 +38,9 @@ public sealed class TrafficRenderer
             (_up[i], _down[i]) = facesUp ? (sprite, turned) : (turned, sprite);
         }
 
-        var mudTheme = config.MudTheme ?? config.Theme;
-        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{config.MudTexture}", config.Layout.MudSprite);
-        _player = SpriteLoader.LoadCropped(CarImages.GameUri(ItemCodes.StarterCar), TrackConfig.CarHeight, rotate180: !config.PlayerSpriteFacesUp);
+        var mudTheme = appearance.MudTheme ?? config.Theme;
+        _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{appearance.MudTexture}", config.Layout.MudSprite);
+        _player = SpriteLoader.LoadCropped(CarImages.GameUri(ItemCodes.StarterCar), TrackConfig.CarHeight, rotate180: !appearance.PlayerSpriteFacesUp);
     }
 
     /// <summary>Грязь половины экрана — под машинами.</summary>
