@@ -62,6 +62,10 @@ export RF_Database__ConnectionString="Host=localhost;Port=5432;Database=roadfigh
 
 ## Запуск
 
+На macOS с существующей базой `roadfighter` из Homebrew сервер можно запустить командой
+`./scripts/run-local-server.sh`. Скрипт при необходимости запускает PostgreSQL 18 на порту 5433
+и проверяет, что там доступна таблица игроков нужного кластера. Игровой сервер по-прежнему слушает порт 7777.
+
 ```bash
 # сервер (порт 7777 по умолчанию)
 dotnet run --project server/server

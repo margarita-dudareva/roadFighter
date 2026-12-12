@@ -3,7 +3,7 @@
 > Здесь только то, что изменилось. База — [protocol-v3.md](protocol-v3.md), изменения v4 и v5 — [protocol4.md](protocol4.md).
 
 `ProtocolConstants.Version = 7`. Клиенты с предыдущими версиями получат `Error(UnsupportedVersion)`.
-Ниже приведены актуальные форматы `RaceStarted` и `RaceSnapshot`.
+Дополнения в текущей версии описаны в [protocol8.md](protocol8.md).
 
 ## Главное: сервер — источник истины
 

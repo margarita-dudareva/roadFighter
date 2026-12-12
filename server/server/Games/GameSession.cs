@@ -351,7 +351,8 @@ internal sealed class GameSession : IAsyncDisposable
             RaceRules.TickRate,
             _race.Participants
                 .Select(p => new RaceParticipantInfo(p.Id, p.Login, p.IsBot,
-                    p.Racer.Stats.MaxSpeed, p.Racer.Stats.Acceleration, p.Racer.Stats.SteerSpeed))
+                    p.Racer.Stats.MaxSpeed, p.Racer.Stats.Acceleration, p.Racer.Stats.SteerSpeed,
+                    _players.Find(player => player.UserId == p.Id)?.Session.User?.SkinNumber ?? CarSkins.Starter))
                 .ToList()));
         BroadcastStateLocked();
     }

@@ -61,6 +61,8 @@ public sealed class GameView : Control
     private double _accumulator;
     private string _myName = string.Empty;
     private string _opponentName = string.Empty;
+    private byte _myRaceSkin;
+    private byte _opponentRaceSkin;
     private bool _opponentLeft;
     private IReadOnlyList<string> _results = [];
     private bool _loopActive;
@@ -86,6 +88,7 @@ public sealed class GameView : Control
 
     /// <summary>Идёт отсчёт или заезд — уйти с поля нельзя.</summary>
     public bool IsRaceInProgress => _phase is Phase.Countdown or Phase.Racing;
+    public byte EquippedSkin { get; set; } = CarSkins.Starter;
 
     private double Now => _clock.Elapsed.TotalSeconds;
 
@@ -117,7 +120,8 @@ public sealed class GameView : Control
             _opponentName = opponent.IsBot ? $"{opponent.Login} (компьютер)" : opponent.Login;
 
         NewRace(TrackProfiles.Create(started.Track, started.Seed, started.TrackPieces),
-            me?.Stats ?? CarStats.Base, opponent?.Stats ?? CarStats.Base);
+            me?.Stats ?? CarStats.Base, opponent?.Stats ?? CarStats.Base,
+            me?.SkinNumber, opponent?.SkinNumber ?? CarSkins.Starter);
         _raceStart = Now;
         _phase = Phase.Racing;
         Begin();
@@ -184,7 +188,8 @@ public sealed class GameView : Control
         InvalidateVisual();
     }
 
-    private void NewRace(TrackConfig config, CarStats? myStats = null, CarStats? opponentStats = null)
+    private void NewRace(TrackConfig config, CarStats? myStats = null, CarStats? opponentStats = null,
+        byte? mySkin = null, byte opponentSkin = CarSkins.Starter)
     {
         if (_config?.Theme != config.Theme)
         {
@@ -200,6 +205,10 @@ public sealed class GameView : Control
         }
 
         _config = config;
+        _myRaceSkin = CarSkins.OrStarter(mySkin ?? EquippedSkin);
+        _opponentRaceSkin = CarSkins.OrStarter(opponentSkin);
+        _traffic!.PrepareSkin(_myRaceSkin);
+        _traffic.PrepareSkin(_opponentRaceSkin);
         _world = new RaceWorld(config.Layout, config.Seed);
         _me = new PredictedRacer(_world, myStats ?? CarStats.Base);
         _opponent = new RemoteRacer(_world, opponentStats ?? CarStats.Base);
@@ -327,10 +336,10 @@ public sealed class GameView : Control
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x, y)))
         using (context.PushClip(new Rect(0, 0, screenWidth, TrackConfig.ScreenHeight)))
         {
-            DrawHalf(context, 0, _me, _myName, time);
+            DrawHalf(context, 0, _me, _myName, time, _myRaceSkin);
             if (!solo)
             {
-                DrawHalf(context, TrackConfig.HalfWidth, (IRacerView?)_offlineSecond ?? _opponent!, _opponentName, time);
+                DrawHalf(context, TrackConfig.HalfWidth, (IRacerView?)_offlineSecond ?? _opponent!, _opponentName, time, _opponentRaceSkin);
                 context.FillRectangle(Brushes.Black, new Rect(TrackConfig.HalfWidth - 1, 0, 2, TrackConfig.ScreenHeight));
             }
 
@@ -345,7 +354,7 @@ public sealed class GameView : Control
     }
 
     /// <summary>Рисует дорогу, препятствия, машины и показатели скорости и времени.</summary>
-    private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time)
+    private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time, byte skin)
     {
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
         _track!.Draw(context, offsetX, racer.Distance, racer.Speed);
@@ -353,7 +362,7 @@ public sealed class GameView : Control
         _decor!.Draw(context, offsetX, racer.Distance, time);
         _obstacleRenderer!.Draw(context, offsetX, racer.Distance, _world!.Obstacles, racer.ObstacleX);
         _traffic.DrawTraffic(context, offsetX, racer.Distance, _world, time);
-        _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now);
+        _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now, skin);
 
         var status = racer.Flags.HasFlag(RacerFlags.Finished) ? $"ФИНИШ {racer.RaceTime:F2} c"
             : $"{racer.Speed / racer.MaxSpeed * 100:F0}%  {racer.RaceTime:F1} c";

@@ -40,6 +40,8 @@ public static class MessageSerializer
 
             PacketType.GetProfile => GetProfileMessage.Read(ref reader),
             PacketType.Profile => ProfileMessage.Read(ref reader),
+            PacketType.SelectSkin => SelectSkinMessage.Read(ref reader),
+            PacketType.SkinSelectionResult => SkinSelectionResultMessage.Read(ref reader),
             PacketType.GetTopScores => GetTopScoresMessage.Read(ref reader),
             PacketType.TopScores => TopScoresMessage.Read(ref reader),
             PacketType.AchievementUnlocked => AchievementUnlockedMessage.Read(ref reader),

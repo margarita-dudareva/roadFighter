@@ -29,7 +29,8 @@ public sealed record GameCountdownMessage(int RoomId, int Seconds) : IMessage
 }
 
 /// <summary>Участник заезда: игрок или бот (у бота id отрицательный) и характеристики его машины.</summary>
-public sealed record RaceParticipantInfo(long UserId, string Login, bool IsBot, float MaxSpeed, float Acceleration, float SteerSpeed)
+public sealed record RaceParticipantInfo(
+    long UserId, string Login, bool IsBot, float MaxSpeed, float Acceleration, float SteerSpeed, byte SkinNumber = CarSkins.Starter)
 {
     public CarStats Stats => new(MaxSpeed, Acceleration, SteerSpeed);
 
@@ -41,11 +42,12 @@ public sealed record RaceParticipantInfo(long UserId, string Login, bool IsBot, 
         writer.WriteSingle(MaxSpeed);
         writer.WriteSingle(Acceleration);
         writer.WriteSingle(SteerSpeed);
+        writer.WriteByte(SkinNumber);
     }
 
     public static RaceParticipantInfo Read(ref PayloadReader reader) =>
         new(reader.ReadInt64(), reader.ReadString(), reader.ReadBool(),
-            reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+            reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadByte());
 }
 
 /// <summary>

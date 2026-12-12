@@ -1,0 +1,160 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using RoadFighter.Client.Game;
+using RoadFighter.Shared.Messages;
+
+namespace RoadFighter.Client;
+
+public sealed partial class SkinShopView : UserControl
+{
+    private static readonly IBrush FrameBrush = new SolidColorBrush(Color.Parse("#4B2864"));
+    private static readonly IBrush CardBrush = new SolidColorBrush(Color.Parse("#D920142C"));
+    private static readonly IBrush SelectBrush = new SolidColorBrush(Color.Parse("#57366E"));
+    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#FFABAD"));
+    private readonly Dictionary<byte, Button> _buttons = [];
+    private ProfileMessage? _profile;
+    private byte? _pendingSkin;
+
+    public event Action? BackRequested;
+    public event Action<byte>? SkinRequested;
+
+    public SkinShopView()
+    {
+        InitializeComponent();
+        BackButton.Click += (_, _) => BackRequested?.Invoke();
+    }
+
+    public void Open()
+    {
+        if (_buttons.Count == 0)
+        {
+            using var stream = AssetLoader.Open(new Uri("avares://RoadFighter.Client/Assets/Lobby/money.png"));
+            var coin = new Bitmap(stream);
+            for (byte number = CarSkins.Starter; number <= CarSkins.Count; number++)
+                Cards.Children.Add(CreateCard(number, coin));
+        }
+
+        if (_pendingSkin is null)
+            Status.Text = string.Empty;
+        UpdateButtons();
+        IsVisible = true;
+        BackButton.Focus();
+    }
+
+    public void SetProfile(ProfileMessage? profile)
+    {
+        _profile = profile;
+        Balance.Text = profile?.Coins.ToString("N0") ?? "—";
+        if (profile is null)
+        {
+            _pendingSkin = null;
+            Status.Text = string.Empty;
+        }
+        UpdateButtons();
+    }
+
+    public void FinishSelection(SkinSelectionResultMessage result)
+    {
+        if (_pendingSkin != result.SkinNumber)
+            return;
+
+        _pendingSkin = null;
+        Status.Foreground = result.Success ? Brushes.White : ErrorBrush;
+        Status.Text = result.Message;
+        UpdateButtons();
+    }
+
+    private Border CreateCard(byte number, Bitmap coin)
+    {
+        var image = new Image
+        {
+            Source = SpriteLoader.CropToVisibleBounds(CarImages.Lobby(number)),
+            Height = 126,
+            MaxWidth = 390,
+            Stretch = Stretch.Uniform,
+        };
+        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.None);
+
+        var price = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = CarSkins.Price.ToString("N0"), FontSize = 24, Foreground = Brushes.White,
+                    VerticalAlignment = VerticalAlignment.Center },
+                new Image { Source = coin, Width = 27, Height = 27, VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        var action = new Button
+        {
+            FontSize = 23,
+            MinWidth = 140,
+            Background = SelectBrush,
+            Foreground = Brushes.White,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        action.Click += (_, _) =>
+        {
+            _pendingSkin = number;
+            Status.Foreground = Brushes.White;
+            Status.Text = "Сохраняем выбор…";
+            UpdateButtons();
+            SkinRequested?.Invoke(number);
+        };
+        _buttons.Add(number, action);
+
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Grid.SetColumn(action, 1);
+        footer.Children.Add(price);
+        footer.Children.Add(action);
+
+        return new Border
+        {
+            Margin = new Thickness(10),
+            Padding = new Thickness(22, 12, 22, 16),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(4),
+            BorderBrush = FrameBrush,
+            Background = CardBrush,
+            Child = new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = $"Скин {number:00}", FontSize = 22, FontWeight = FontWeight.SemiBold,
+                        Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
+                    image,
+                    footer,
+                },
+            },
+        };
+    }
+
+    private void UpdateButtons()
+    {
+        var items = _profile?.Inventory ?? [];
+        var selected = CarSkins.EquippedNumber(items);
+        var owned = items.Where(item => item.Type == ItemType.Skin && item.Quantity > 0)
+            .Select(item => CarSkins.NumberFor(item.Code)).ToHashSet();
+        owned.Add(CarSkins.Starter);
+        foreach (var (number, button) in _buttons)
+        {
+            var equipped = number == selected;
+            var purchased = owned.Contains(number);
+            button.Content = equipped ? "Выбран" : purchased ? "Выбрать" : "Купить";
+            button.IsEnabled = _profile is not null && _pendingSkin is null && !equipped
+                && (purchased || _profile.Coins >= CarSkins.Price);
+            ToolTip.SetTip(button, _profile is not null && !purchased && _profile.Coins < CarSkins.Price
+                ? "Недостаточно монет" : null);
+        }
+    }
+}

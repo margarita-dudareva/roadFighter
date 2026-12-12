@@ -20,11 +20,20 @@ public sealed partial class LobbyWindow : Window
     public LobbyWindow()
     {
         InitializeComponent();
-        CarImage.Source = SpriteLoader.CropToVisibleBounds(CarImages.Lobby(ItemCodes.StarterCar));
+        CarImage.Source = SpriteLoader.CropToVisibleBounds(CarImages.Lobby());
         KeyDown += OnKeyDown;
         Closed += (_, _) => _server.Dispose();
 
         _lobby = new LobbyPresenter(_server, Rating, Friends, LobbyFriends, FriendsPopup, InvitePopup, WarningPopup);
+        _lobby.ProfileChanged += UpdateProfile;
+        _lobby.SkinSelectionCompleted += SkinShop.FinishSelection;
+        SkinShop.SkinRequested += _lobby.SelectSkin;
+        SkinShop.BackRequested += ShowLobby;
+        UpgradeButton.Click += (_, _) =>
+        {
+            LobbyView.IsVisible = false;
+            SkinShop.Open();
+        };
         _chat = new RoomChat(_server);
         ChatPanel.Attach(_chat);
         _race = new RacePresenter(_server, Game, _chat);
@@ -32,7 +41,7 @@ public sealed partial class LobbyWindow : Window
         {
             GameChatInput.IsVisible = false;
             if (_server.IsConnected)
-                _lobby.RefreshLobby(); // после заезда могли обновиться рекорды трасс
+                _lobby.RefreshLobby(); // после заезда могли измениться баланс и рекорды
         };
         Game.ChatInputRequested += OpenGameChat;
         GameChatInput.KeyDown += OnGameChatKeyDown;
@@ -149,6 +158,18 @@ public sealed partial class LobbyWindow : Window
         _lobby.Start();
     }
 
+    private void UpdateProfile(ProfileMessage? profile)
+    {
+        CoinBalance.Text = profile?.Coins.ToString("N0") ?? "—";
+        SkinShop.SetProfile(profile);
+        var equipped = CarSkins.EquippedNumber(profile?.Inventory ?? []);
+        if (Game.EquippedSkin != equipped)
+        {
+            Game.EquippedSkin = equipped;
+            CarImage.Source = SpriteLoader.CropToVisibleBounds(CarImages.Lobby(equipped));
+        }
+    }
+
     /// <summary>
     /// Бета-режим: без ввода логина и пароля входим тестовым аккаунтом (создаём его, если нет)
     /// и сразу открываем лобби. Если сервер недоступен — остаётся обычный экран входа с ошибкой.
@@ -187,7 +208,7 @@ public sealed partial class LobbyWindow : Window
 
         if (teammate is not null)
         {
-            TeammateCar.Source ??= CarImages.Lobby(ItemCodes.StarterCar); // машины игроков пока одинаковые
+            TeammateCar.Source ??= CarImages.Lobby();
             TeammateName.Text = teammate.Login;
         }
     }
@@ -218,6 +239,7 @@ public sealed partial class LobbyWindow : Window
         Login.IsVisible = false;
         Register.IsVisible = false;
         Friends.IsVisible = false;
+        SkinShop.IsVisible = false;
         LobbyView.IsVisible = true;
     }
 
@@ -229,6 +251,7 @@ public sealed partial class LobbyWindow : Window
         FriendsPopup.IsVisible = false;
         LobbyView.IsVisible = false;
         Friends.IsVisible = false;
+        SkinShop.IsVisible = false;
         Register.IsVisible = false;
         Login.IsVisible = true;
         Login.Reset(message);
@@ -279,6 +302,8 @@ public sealed partial class LobbyWindow : Window
         }
         else if (Friends.IsVisible)
             ShowFriends(false);
+        else if (SkinShop.IsVisible)
+            ShowLobby();
         else
             Close();
     }

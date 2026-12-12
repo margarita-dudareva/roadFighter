@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.SkinShopView">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="110,32,110,24">
+    <Grid Height="78">
+      <Button x:Name="BackButton" Content="← Назад" FontSize="26" Cursor="Hand"
+              Background="#D920142C" Foreground="White" VerticalAlignment="Center" />
+      <TextBlock Text="Улучшить" FontSize="52" FontWeight="Bold" Foreground="White"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center"
+                  ToolTip.Tip="Баланс монет">
+        <TextBlock x:Name="Balance" Text="—" FontSize="32" FontWeight="SemiBold"
+                   Foreground="White" VerticalAlignment="Center" />
+        <Image Source="/Assets/Lobby/money.png" Width="36" Height="36" />
+      </StackPanel>
+    </Grid>
+    <ScrollViewer Grid.Row="1" x:Name="SkinScroll" HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+      <UniformGrid x:Name="Cards" Columns="2" MaxWidth="1250" />
+    </ScrollViewer>
+    <TextBlock Grid.Row="2" x:Name="Status" Height="42" FontSize="26" Foreground="White"
+               HorizontalAlignment="Center" VerticalAlignment="Center" />
+  </Grid>
+</UserControl>

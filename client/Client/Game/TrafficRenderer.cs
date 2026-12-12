@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using RoadFighter.Shared.Game;
-using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client.Game;
 
@@ -16,7 +15,8 @@ public sealed class TrafficRenderer
     private readonly Bitmap[] _up;   // машина едет вверх (попутная)
     private readonly Bitmap[] _down; // машина едет вниз (встречная)
     private readonly Bitmap? _mud;
-    private readonly Bitmap _player;
+    private readonly Dictionary<byte, Bitmap> _players = new();
+    private readonly bool _playerSpriteFacesUp;
     private readonly List<TrafficCar> _cars = new();
     private readonly List<MudPatch> _mudPatches = new();
 
@@ -43,7 +43,14 @@ public sealed class TrafficRenderer
             var mudTheme = appearance.MudTheme ?? config.Theme;
             _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{appearance.MudTexture}", mudSize);
         }
-        _player = SpriteLoader.LoadCropped(CarImages.GameUri(ItemCodes.StarterCar), TrackConfig.CarHeight, rotate180: !appearance.PlayerSpriteFacesUp);
+        _playerSpriteFacesUp = appearance.PlayerSpriteFacesUp;
+    }
+
+    public void PrepareSkin(byte number)
+    {
+        if (!_players.ContainsKey(number))
+            _players.Add(number, SpriteLoader.LoadCropped(CarImages.GameUri(number), TrackConfig.CarHeight,
+                rotate180: !_playerSpriteFacesUp));
     }
 
     /// <summary>Грязь половины экрана — под машинами.</summary>
@@ -73,13 +80,14 @@ public sealed class TrafficRenderer
     /// Машина игрока на своей половине. Пока её крутит после удара — вращается, на грязи — виляет,
     /// пока неуязвима — мигает. <paramref name="clock"/> — секунды для анимации.
     /// </summary>
-    public void DrawPlayer(DrawingContext context, int offsetX, float carX, RacerFlags flags, double clock)
+    public void DrawPlayer(DrawingContext context, int offsetX, float carX, RacerFlags flags, double clock, byte skin)
     {
         if (flags.HasFlag(RacerFlags.Blinking) && (int)(clock * 12) % 2 == 1)
             return;
 
-        var width = _player.PixelSize.Width;
-        var height = _player.PixelSize.Height;
+        var sprite = _players[skin];
+        var width = sprite.PixelSize.Width;
+        var height = sprite.PixelSize.Height;
         var centerX = offsetX + carX;
         var centerY = TrackConfig.CarScreenY + height / 2.0;
 
@@ -90,7 +98,7 @@ public sealed class TrafficRenderer
         using (context.PushTransform(
                    Matrix.CreateTranslation(-centerX, -centerY) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(centerX, centerY)))
         {
-            context.DrawImage(_player, new Rect((int)Math.Round(centerX - width / 2.0), TrackConfig.CarScreenY, width, height));
+            context.DrawImage(sprite, new Rect((int)Math.Round(centerX - width / 2.0), TrackConfig.CarScreenY, width, height));
         }
     }
 

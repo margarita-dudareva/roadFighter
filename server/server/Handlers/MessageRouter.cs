@@ -106,6 +106,9 @@ internal sealed class MessageRouter(
             case GetProfileMessage:
                 await profile.HandleGetProfileAsync(session, user, cancellationToken);
                 break;
+            case SelectSkinMessage select:
+                await profile.HandleSelectSkinAsync(session, user, select, cancellationToken);
+                break;
             case GetTrackRecordsMessage:
                 await profile.HandleGetTrackRecordsAsync(session, cancellationToken);
                 break;

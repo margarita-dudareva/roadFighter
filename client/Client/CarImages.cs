@@ -5,30 +5,18 @@ using RoadFighter.Shared.Messages;
 namespace RoadFighter.Client;
 
 /// <summary>
-/// Картинки машин игрока по коду предмета из инвентаря. Файлы лежат в assets/categories/player:
-/// <c>lobby</c> — то, что видно в лобби и магазине, <c>game</c> — спрайт для самой гонки.
-/// Новую машину добавляют сюда: код предмета → имя файла.
+/// Боковые картинки для лобби и магазина и спрайты для гонки по номеру скина.
 /// </summary>
 public static class CarImages
 {
-    private static readonly Dictionary<string, (string Lobby, string Game)> Files = new()
+    public static Bitmap Lobby(byte number = CarSkins.Starter)
     {
-        [ItemCodes.StarterCar] = ("skin1_side.png", "skin1_above.png"),
-    };
-
-    /// <summary>Картинка машины для лобби. Неизвестный код — стартовая машина.</summary>
-    public static Bitmap Lobby(string code) => Load("lobby", Resolve(code).Lobby);
-
-    /// <summary>Спрайт машины для гонки. Неизвестный код — стартовая машина.</summary>
-    public static Bitmap Game(string code) => Load("game", Resolve(code).Game);
+        using var stream = AssetLoader.Open(new Uri(AssetUri("lobby", $"skin{CarSkins.OrStarter(number)}_side.png")));
+        return new Bitmap(stream);
+    }
 
     /// <summary>Путь к спрайту машины для гонки (игровое поле само обрезает и масштабирует картинку).</summary>
-    public static string GameUri(string code) => AssetUri("game", Resolve(code).Game);
-
-    private static (string Lobby, string Game) Resolve(string code) =>
-        Files.TryGetValue(code, out var files) ? files : Files[ItemCodes.StarterCar];
-
-    private static Bitmap Load(string folder, string file) => new(AssetLoader.Open(new Uri(AssetUri(folder, file))));
+    public static string GameUri(byte number) => AssetUri("game", $"skin{CarSkins.OrStarter(number)}_above.png");
 
     private static string AssetUri(string folder, string file) => $"avares://RoadFighter.Client/Assets/Cars/{folder}/{file}";
 }

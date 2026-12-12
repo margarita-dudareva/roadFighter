@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RoadFighter.Server.Common;
+using RoadFighter.Server.Data;
 using RoadFighter.Server.Games;
 using RoadFighter.Server.Security;
 using RoadFighter.Server.Services;
@@ -17,6 +18,7 @@ internal sealed class AuthHandler(
     PresenceService presence,
     FriendService friends,
     GameManager games,
+    InventoryRepository inventory,
     IOptions<SecurityOptions> options,
     ILogger<AuthHandler> logger)
 {
@@ -85,8 +87,9 @@ internal sealed class AuthHandler(
 
     private async Task SignInAsync(ClientSession session, UserIdentity identity, CancellationToken cancellationToken)
     {
+        var skin = await inventory.GetEquippedSkinAsync(identity.UserId, cancellationToken);
         var (token, expiresAt) = tokens.Issue(identity.UserId);
-        var user = new AuthenticatedUser(identity.UserId, identity.Login, token, expiresAt);
+        var user = new AuthenticatedUser(identity.UserId, identity.Login, token, expiresAt, skin);
         session.SignIn(user);
 
         // Один пользователь — одно соединение: старое закрываем.

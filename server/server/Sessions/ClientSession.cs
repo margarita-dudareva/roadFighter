@@ -87,6 +87,9 @@ internal sealed class ClientSession : IDisposable
     /// <summary>Сбрасывает вход и возвращает пользователя, который был залогинен.</summary>
     public AuthenticatedUser? SignOut() => Interlocked.Exchange(ref _user, null);
 
+    public void SetSkin(AuthenticatedUser user, byte number) =>
+        Interlocked.CompareExchange(ref _user, user with { SkinNumber = number }, user);
+
     /// <summary>Учитывает неудачную попытку входа и возвращает их количество.</summary>
     public int RegisterFailedLogin() => Interlocked.Increment(ref _failedLoginAttempts);
 

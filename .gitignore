@@ -17,6 +17,7 @@ coverage*.xml
 !.vscode/launch.json
 !.vscode/tasks.json
 *.swp
+server/server/Properties/launchSettings.json
 
 # macOS
 .DS_Store

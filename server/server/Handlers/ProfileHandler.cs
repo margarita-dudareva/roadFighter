@@ -18,6 +18,7 @@ internal sealed class ProfileHandler(
     {
         var stats = await scores.GetStatsAsync(user.UserId, cancellationToken);
         var items = await inventory.ListAsync(user.UserId, cancellationToken);
+        session.SetSkin(user, CarSkins.EquippedNumber(items));
         var unlocked = await achievements.ListAsync(user.UserId, cancellationToken);
         var coins = items.Where(i => i.Type == ItemType.Coins).Sum(i => i.Quantity);
 
@@ -30,6 +31,27 @@ internal sealed class ProfileHandler(
             stats.Wins,
             items,
             unlocked));
+    }
+
+    public async ValueTask HandleSelectSkinAsync(ClientSession session, AuthenticatedUser user, SelectSkinMessage message,
+        CancellationToken cancellationToken)
+    {
+        var number = message.SkinNumber;
+        if (!CarSkins.IsValid(number))
+        {
+            session.Send(new SkinSelectionResultMessage(number, false, "Такого скина нет."));
+            return;
+        }
+
+        if (!await inventory.SelectSkinAsync(user.UserId, number, cancellationToken))
+        {
+            session.Send(new SkinSelectionResultMessage(number, false, "Недостаточно монет."));
+            await HandleGetProfileAsync(session, user, cancellationToken);
+            return;
+        }
+
+        await HandleGetProfileAsync(session, user, cancellationToken);
+        session.Send(new SkinSelectionResultMessage(number, true, "Скин выбран."));
     }
 
     public async ValueTask HandleGetTrackRecordsAsync(ClientSession session, CancellationToken cancellationToken)

@@ -29,6 +29,8 @@ public class MessageSerializerTests
         new LogoutMessage(Token),
 
         new GetProfileMessage(Token),
+        new SelectSkinMessage(Token, 15),
+        new SkinSelectionResultMessage(15, true, "Скин выбран."),
         new ProfileMessage(
             1,
             "alice",
@@ -79,7 +81,7 @@ public class MessageSerializerTests
         new StartGameMessage(Token),
         new GameCountdownMessage(5, 3),
         new RaceStartedMessage(5, 180, -123456789, Track.Forest, 30, 30,
-            [new RaceParticipantInfo(11, "alice", false, 360, 140, 110), new RaceParticipantInfo(-1, "Бот", true, 331.2f, 140, 110)]),
+            [new RaceParticipantInfo(11, "alice", false, 360, 140, 110, 15), new RaceParticipantInfo(-1, "Бот", true, 331.2f, 140, 110)]),
         new RaceResultsMessage(5, [new RaceResultEntry(11, "alice", 1, 1500, true, 200, 61_010), new RaceResultEntry(12, "bob", 2, 0, false, 0)]),
 
         new PlayerInputMessage(Token, 41, [0, 1, 5, 9, 255]),

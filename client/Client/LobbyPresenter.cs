@@ -43,12 +43,15 @@ public sealed class LobbyPresenter
     private string? _teamInviteTarget;
     private RoomInfo? _room;
     private bool _searching;
+    private byte? _skinRequest;
     private Track _preferredTrack = Track.Suburbs;
 
     public Track SelectedTrack => _room?.Track ?? _preferredTrack;
     public bool CanSelectTrack => !_searching && (_room is null
         || (_room.Status == RoomStatus.Waiting && _room.HostUserId == _server.Session?.UserId));
     public event Action? TrackSelectionChanged;
+    public event Action<ProfileMessage?>? ProfileChanged;
+    public event Action<SkinSelectionResultMessage>? SkinSelectionCompleted;
 
     /// <summary>Напарник по комнате изменился: первый другой игрок в комнате или <c>null</c>, если мы одни.</summary>
     public event Action<TeammateInfo?>? TeammateChanged;
@@ -163,6 +166,7 @@ public sealed class LobbyPresenter
     /// <summary>Вход выполнен: загружаем всё, что показывает лобби.</summary>
     public void Start()
     {
+        ProfileChanged?.Invoke(null);
         _friends.Clear();
         _requests.Clear();
         _room = null;
@@ -173,6 +177,8 @@ public sealed class LobbyPresenter
     /// <summary>Вышли или потеряли соединение: сбрасываем состояние.</summary>
     public void Stop()
     {
+        _skinRequest = null;
+        ProfileChanged?.Invoke(null);
         _onlineTimer.Stop();
         _friends.Clear();
         _lobbyFriends.SetFriends([]);
@@ -193,12 +199,29 @@ public sealed class LobbyPresenter
         TrackSelectionChanged?.Invoke();
     }
 
-    /// <summary>Показан главный экран лобби: обновляем рейтинг трасс.</summary>
+    /// <summary>Обновляем баланс игрока, рейтинг трасс и данные о друзьях.</summary>
     public void RefreshLobby()
     {
+        Send(new GetProfileMessage(_server.Token));
         Send(new GetTrackRecordsMessage(_server.Token));
         Send(new GetFriendsMessage(_server.Token));
         Send(new GetFriendRequestsMessage(_server.Token));
+    }
+
+    public void SelectSkin(byte number)
+    {
+        _skinRequest = number;
+        Send(new SelectSkinMessage(_server.Token, number),
+            error => CompleteSkinSelection(new SkinSelectionResultMessage(number, false, error)));
+    }
+
+    private void CompleteSkinSelection(SkinSelectionResultMessage result)
+    {
+        if (_skinRequest != result.SkinNumber)
+            return;
+
+        _skinRequest = null;
+        SkinSelectionCompleted?.Invoke(result);
     }
 
     /// <summary>Пришёл топ-10 трассы (ответ на <see cref="RequestTrackTop"/>).</summary>
@@ -275,6 +298,19 @@ public sealed class LobbyPresenter
     {
         switch (message)
         {
+            case ProfileMessage profile when profile.UserId == _server.Session?.UserId:
+                ProfileChanged?.Invoke(profile);
+                break;
+
+            case SkinSelectionResultMessage selection:
+                CompleteSkinSelection(selection);
+                break;
+
+            case ErrorMessage error when _skinRequest is { } number
+                && error.Code is ErrorCode.InvalidToken or ErrorCode.NotAuthenticated:
+                CompleteSkinSelection(new SkinSelectionResultMessage(number, false, error.Message));
+                break;
+
             case TrackTopMessage top:
                 TrackTopReceived?.Invoke(top);
                 break;
@@ -534,7 +570,7 @@ public sealed class LobbyPresenter
         _popup.SetFriends(sorted);
     }
 
-    private async void Send(IMessage message)
+    private async void Send(IMessage message, Action<string>? showError = null)
     {
         try
         {
@@ -542,7 +578,7 @@ public sealed class LobbyPresenter
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
         {
-            Notify("Нет соединения с сервером.");
+            (showError ?? Notify)("Нет соединения с сервером.");
         }
     }
 }

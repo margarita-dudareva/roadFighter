@@ -13,6 +13,35 @@ public sealed record GetProfileMessage(string Token) : IAuthenticatedRequest
     public static GetProfileMessage Read(ref PayloadReader reader) => new(reader.ReadString());
 }
 
+/// <summary>C→S. Выбор своего скина или покупка и выбор нового.</summary>
+public sealed record SelectSkinMessage(string Token, byte SkinNumber) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.SelectSkin;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteByte(SkinNumber);
+    }
+
+    public static SelectSkinMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadByte());
+}
+
+public sealed record SkinSelectionResultMessage(byte SkinNumber, bool Success, string Message) : IMessage
+{
+    public PacketType Type => PacketType.SkinSelectionResult;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteByte(SkinNumber);
+        writer.WriteBool(Success);
+        writer.WriteString(Message);
+    }
+
+    public static SkinSelectionResultMessage Read(ref PayloadReader reader) =>
+        new(reader.ReadByte(), reader.ReadBool(), reader.ReadString());
+}
+
 /// <summary>S→C. Профиль игрока: монеты, статистика, инвентарь и достижения.</summary>
 public sealed record ProfileMessage(
     long UserId,

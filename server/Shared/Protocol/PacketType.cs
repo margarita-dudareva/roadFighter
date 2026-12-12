@@ -42,6 +42,8 @@ public enum PacketType : ushort
     PlayerFound = 0x004A,
     GetTrackTop = 0x004B,
     TrackTop = 0x004C,
+    SelectSkin = 0x004D,
+    SkinSelectionResult = 0x004E,
 
     // 0x005x — друзья
     AddFriend = 0x0050,
