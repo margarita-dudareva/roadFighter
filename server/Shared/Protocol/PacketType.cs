@@ -80,6 +80,11 @@ public enum PacketType : ushort
     RaceStarted = 0x0072,
     // 0x0073 (FinishRace) с v6 не используется: финиш определяет сервер
     RaceResults = 0x0074,
+    GetLiveRaces = 0x0075,
+    LiveRaces = 0x0076,
+    WatchRace = 0x0077,
+    StopWatchingRace = 0x0078,
+    RaceWatchStatus = 0x0079,
 
     // 0x01xx — игровой процесс. 0x0100 и 0x0101 (PlayerState / OpponentState) с v6 не используются:
     // клиент шлёт только ввод, а состояние машин считает и рассылает сервер.

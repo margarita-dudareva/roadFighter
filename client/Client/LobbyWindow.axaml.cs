@@ -44,11 +44,22 @@ public sealed partial class LobbyWindow : Window
         _chat = new RoomChat(_server);
         ChatPanel.Attach(_chat);
         _race = new RacePresenter(_server, Game, _chat);
+        Friends.WatchRaceRequested += _race.WatchRace;
+        _race.WatchUnavailable += message =>
+        {
+            Friends.ShowNotice(message);
+            if (_server.IsConnected)
+                _lobby.RefreshOnlineLists();
+        };
         _race.Closed += () =>
         {
             GameChatInput.IsVisible = false;
             if (_server.IsConnected)
+            {
                 _lobby.RefreshLobby(); // после заезда могли измениться баланс и рекорды
+                if (Friends.IsVisible)
+                    _lobby.RefreshOnlineLists();
+            }
         };
         Game.ChatInputRequested += OpenGameChat;
         GameChatInput.KeyDown += OnGameChatKeyDown;
@@ -275,6 +286,8 @@ public sealed partial class LobbyWindow : Window
 
     private void ShowFriends(bool visible)
     {
+        if (!visible)
+            _race.CancelWatch();
         Friends.IsVisible = visible;
         LobbyView.IsVisible = !visible;
         if (_server.IsConnected)

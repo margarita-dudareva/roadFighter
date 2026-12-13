@@ -174,6 +174,15 @@ internal sealed class MessageRouter(
             case StartGameMessage:
                 lobby.HandleStartGame(session, user);
                 break;
+            case GetLiveRacesMessage:
+                lobby.HandleGetLiveRaces(session, user);
+                break;
+            case WatchRaceMessage watch:
+                lobby.HandleWatchRace(session, user, watch);
+                break;
+            case StopWatchingRaceMessage stopWatching:
+                lobby.HandleStopWatchingRace(session, stopWatching);
+                break;
             case PlayerInputMessage input:
                 lobby.HandlePlayerInput(user, input);
                 break;

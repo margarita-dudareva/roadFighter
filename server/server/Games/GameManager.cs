@@ -21,6 +21,7 @@ internal sealed class GameManager(
     private readonly Lock _sync = new();
     private readonly Dictionary<int, GameSession> _rooms = [];
     private readonly Dictionary<long, (GameSession Room, RoomPlayer Player)> _membership = [];
+    private readonly Dictionary<ClientSession, int> _watching = [];
     private readonly List<RoomPlayer> _quickMatchQueue = [];
     private readonly Dictionary<long, Track> _quickMatchTracks = [];
     private readonly Dictionary<long, long> _quickMatchTickets = [];
@@ -55,6 +56,54 @@ internal sealed class GameManager(
         {
             return _rooms.GetValueOrDefault(roomId);
         }
+    }
+
+    public IReadOnlyList<LiveRaceInfo> ListLiveRaces(long viewerId)
+    {
+        lock (_sync)
+        {
+            var ownRoom = _membership.TryGetValue(viewerId, out var membership) ? membership.Room : null;
+            return _rooms.Values.Where(room => room != ownRoom)
+                .Select(room => room.GetLiveRace()).OfType<LiveRaceInfo>().ToList();
+        }
+    }
+
+    public void WatchRace(RoomPlayer viewer, int roomId)
+    {
+        lock (_sync)
+        {
+            var session = viewer.Session;
+            if (_membership.TryGetValue(viewer.UserId, out var membership) && membership.Room.Id == roomId)
+            {
+                session.Send(new RaceWatchStatusMessage(roomId, false, "Вы уже участвуете в этой комнате."));
+                return;
+            }
+
+            if (!_rooms.TryGetValue(roomId, out var room) || !room.TryWatch(session))
+            {
+                session.Send(new RaceWatchStatusMessage(roomId, false, "Заезд больше недоступен для просмотра."));
+                return;
+            }
+
+            if (_watching.TryGetValue(session, out var previousRoomId) && previousRoomId != roomId)
+                _rooms.GetValueOrDefault(previousRoomId)?.StopWatching(session);
+            _watching[session] = roomId;
+        }
+    }
+
+    public void StopWatching(ClientSession session, int roomId)
+    {
+        lock (_sync)
+        {
+            if (_watching.TryGetValue(session, out var current) && current == roomId)
+                StopWatchingLocked(session);
+        }
+    }
+
+    private void StopWatchingLocked(ClientSession session)
+    {
+        if (_watching.Remove(session, out var roomId))
+            _rooms.GetValueOrDefault(roomId)?.StopWatching(session);
     }
 
     public GameSession? GetRoomOf(long userId)
@@ -228,7 +277,7 @@ internal sealed class GameManager(
             _quickMatchTracks.Remove(opponent.UserId);
             _quickMatchTickets.Remove(opponent.UserId);
 
-            var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, track);
+            var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, track, isMatchmaking: true);
             foreach (var member in new[] { opponent, player })
             {
                 room.TryAdd(member, ignorePrivacy: true);
@@ -283,7 +332,7 @@ internal sealed class GameManager(
             _quickMatchTracks.Remove(player.UserId);
             _quickMatchTickets.Remove(player.UserId);
 
-            var room = CreateRoomLocked("Игра с ботом", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, track);
+            var room = CreateRoomLocked("Игра с ботом", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, track, isMatchmaking: true);
             room.TryAdd(player, ignorePrivacy: true);
             _membership[player.UserId] = (room, player);
             room.StartCountdown(player.UserId, force: true);
@@ -294,6 +343,8 @@ internal sealed class GameManager(
     /// <summary>Игрок отключился или вышел из аккаунта: убираем его из очереди и комнаты.</summary>
     public void OnPlayerLeft(RoomPlayer player)
     {
+        lock (_sync)
+            StopWatchingLocked(player.Session);
         CancelQuickMatch(player);
         LeaveRoom(player, "отключение");
     }
@@ -307,6 +358,7 @@ internal sealed class GameManager(
             rooms = [.. _rooms.Values];
             _rooms.Clear();
             _membership.Clear();
+            _watching.Clear();
             _quickMatchQueue.Clear();
             _quickMatchTracks.Clear();
             _quickMatchTickets.Clear();
@@ -333,7 +385,7 @@ internal sealed class GameManager(
         return null;
     }
 
-    private GameSession CreateRoomLocked(string name, int maxPlayers, bool isPrivate, Track track)
+    private GameSession CreateRoomLocked(string name, int maxPlayers, bool isPrivate, Track track, bool isMatchmaking = false)
     {
         var id = ++_lastRoomId;
         var room = new GameSession(
@@ -341,6 +393,7 @@ internal sealed class GameManager(
             name,
             maxPlayers,
             isPrivate,
+            allowSpectators: !isPrivate || isMatchmaking,
             track,
             recorder,
             options.Value,

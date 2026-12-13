@@ -24,7 +24,7 @@ namespace RoadFighter.Client.Game;
 /// </summary>
 public sealed class GameView : Control
 {
-    private enum Phase { Idle, Countdown, Racing, Results, Offline }
+    private enum Phase { Idle, Countdown, Racing, Watching, Results, Offline }
 
     /// <summary>Сколько последних вводов класть в каждый пакет (повтор на случай потерь).</summary>
     private const int InputsPerPacket = 3;
@@ -53,6 +53,7 @@ public sealed class GameView : Control
     private PredictedRacer? _me;
     private PredictedRacer? _offlineSecond;
     private RemoteRacer? _opponent;
+    private (RaceParticipantInfo Participant, RemoteRacer View)[] _observedRacers = [];
     private long _myUserId;
     private long _opponentId;
     private Phase _phase;
@@ -114,6 +115,7 @@ public sealed class GameView : Control
     public void StartRace(RaceStartedMessage started, long myUserId)
     {
         _myUserId = myUserId;
+        _opponentLeft = false;
         var me = started.Participants.FirstOrDefault(p => p.UserId == myUserId);
         var opponent = started.Participants.FirstOrDefault(p => p.UserId != myUserId);
         _opponentId = opponent?.UserId ?? 0;
@@ -132,6 +134,19 @@ public sealed class GameView : Control
     /// <summary>Снапшот сервера: своя машина сверяется с предсказанием, соперник — подтягивается к присланному.</summary>
     public void ApplySnapshot(RaceSnapshotMessage snapshot)
     {
+        if (_phase == Phase.Watching)
+        {
+            _tick = snapshot.Tick;
+            _accumulator = 0;
+            foreach (var racer in snapshot.Racers)
+            {
+                foreach (var (participant, view) in _observedRacers)
+                    if (participant.UserId == racer.UserId)
+                        view.Apply(racer.State);
+            }
+            return;
+        }
+
         if (_phase != Phase.Racing || _me is null)
             return;
 
@@ -147,6 +162,22 @@ public sealed class GameView : Control
                 _opponent?.Apply(racer.State);
         }
         _serverTick = snapshot.Tick;
+    }
+
+    public void StartWatching(RaceStartedMessage started)
+    {
+        LoadTrack(TrackProfiles.Create(started.Track, started.Seed, started.TrackPieces));
+        _me = null;
+        _opponent = null;
+        _offlineSecond = null;
+        _chat.Clear();
+        _observedRacers = started.Participants.Select(participant =>
+        {
+            _traffic!.PrepareSkin(participant.SkinNumber);
+            return (participant, new RemoteRacer(_world!));
+        }).ToArray();
+        _phase = Phase.Watching;
+        Begin();
     }
 
     public void SetOpponentLeft() => _opponentLeft = true;
@@ -178,6 +209,7 @@ public sealed class GameView : Control
     {
         _phase = Phase.Idle;
         _results = [];
+        _observedRacers = [];
         _chat.Clear();
     }
 
@@ -193,6 +225,18 @@ public sealed class GameView : Control
     private void NewRace(TrackConfig config, CarStats? myStats = null,
         byte? mySkin = null, byte opponentSkin = CarSkins.Starter)
     {
+        LoadTrack(config);
+        _myRaceSkin = CarSkins.OrStarter(mySkin ?? EquippedSkin);
+        _opponentRaceSkin = CarSkins.OrStarter(opponentSkin);
+        _traffic!.PrepareSkin(_myRaceSkin);
+        _traffic.PrepareSkin(_opponentRaceSkin);
+        _me = new PredictedRacer(_world!, myStats ?? CarStats.Base);
+        _opponent = new RemoteRacer(_world!);
+        _offlineSecond = null;
+    }
+
+    private void LoadTrack(TrackConfig config)
+    {
         if (_config?.Theme != config.Theme)
         {
             _track = new ScrollingTrack(config);
@@ -207,14 +251,8 @@ public sealed class GameView : Control
         }
 
         _config = config;
-        _myRaceSkin = CarSkins.OrStarter(mySkin ?? EquippedSkin);
-        _opponentRaceSkin = CarSkins.OrStarter(opponentSkin);
-        _traffic!.PrepareSkin(_myRaceSkin);
-        _traffic.PrepareSkin(_opponentRaceSkin);
         _world = new RaceWorld(config.Layout, config.Seed);
-        _me = new PredictedRacer(_world, myStats ?? CarStats.Base);
-        _opponent = new RemoteRacer(_world);
-        _offlineSecond = null;
+        _observedRacers = [];
         _tick = 0;
         _serverTick = 0;
         _accumulator = 0;
@@ -259,6 +297,12 @@ public sealed class GameView : Control
             _me?.SetFrameAlpha(alpha);
             _offlineSecond?.SetFrameAlpha(alpha);
             _opponent?.Update((float)dt);
+        }
+        else if (_phase == Phase.Watching)
+        {
+            _accumulator = Math.Min(_accumulator + dt, RaceRules.TickSeconds);
+            foreach (var (_, view) in _observedRacers)
+                view.Update((float)dt);
         }
 
         InvalidateVisual();
@@ -307,7 +351,7 @@ public sealed class GameView : Control
                 StartOffline(_offlineTrack, solo: _offlineSecond is null);
                 break;
             case Key.Enter when _phase == Phase.Results:
-            case Key.Escape when _phase is Phase.Results or Phase.Offline:
+            case Key.Escape when _phase is Phase.Results or Phase.Offline or Phase.Watching:
                 CloseRequested?.Invoke();
                 break;
             case Key.Enter when IsRaceInProgress:
@@ -324,6 +368,11 @@ public sealed class GameView : Control
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Brushes.Black, new Rect(Bounds.Size));
+        if (_observedRacers.Length > 0)
+        {
+            DrawObservedRace(context);
+            return;
+        }
         if (_world is null || _me is null)
             return;
 
@@ -352,6 +401,41 @@ public sealed class GameView : Control
             DrawChat(context);
             if (_phase == Phase.Results)
                 DrawResults(context);
+        }
+    }
+
+    private void DrawObservedRace(DrawingContext context)
+    {
+        var columns = Math.Min(2, _observedRacers.Length);
+        var rows = (_observedRacers.Length + columns - 1) / columns;
+        var width = columns * TrackConfig.HalfWidth;
+        var height = rows * TrackConfig.ScreenHeight;
+        var scale = Math.Min(Bounds.Width / width, Bounds.Height / height);
+        var x = (Bounds.Width - width * scale) / 2;
+        var y = (Bounds.Height - height * scale) / 2;
+        using var field = context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x, y));
+        for (var i = 0; i < _observedRacers.Length; i++)
+        {
+            var (participant, view) = _observedRacers[i];
+            var offsetX = i % columns * TrackConfig.HalfWidth;
+            var offsetY = i / columns * TrackConfig.ScreenHeight;
+            using var row = context.PushTransform(Matrix.CreateTranslation(0, offsetY));
+            DrawHalf(context, offsetX, view, participant.Login, WorldTime, participant.SkinNumber);
+            context.FillRectangle(Brushes.Black, new Rect(offsetX, 0, 1, TrackConfig.ScreenHeight));
+            context.FillRectangle(Brushes.Black, new Rect(offsetX, 0, TrackConfig.HalfWidth, 1));
+        }
+
+        if (_phase == Phase.Results)
+        {
+            DrawResults(context, width, height, "Enter — к списку игр");
+        }
+        else
+        {
+            const string text = "Наблюдение · Esc — выйти";
+            var label = Format(text, 11, Brushes.White);
+            var left = (width - label.Width) / 2;
+            context.FillRectangle(ShadeBrush, new Rect(left - 7, height - 23, label.Width + 14, 19), 3);
+            context.DrawText(label, new Point(left, height - 20));
         }
     }
 
@@ -432,18 +516,19 @@ public sealed class GameView : Control
         }
     }
 
-    private void DrawResults(DrawingContext context)
+    private void DrawResults(DrawingContext context, int screenWidth = TrackConfig.ScreenWidth,
+        int screenHeight = TrackConfig.ScreenHeight, string exitHint = "Enter — в лобби")
     {
         const double width = 300, lineHeight = 18;
         var height = 50 + _results.Count * lineHeight;
-        var left = (TrackConfig.ScreenWidth - width) / 2;
-        var top = (TrackConfig.ScreenHeight - height) / 2;
+        var left = (screenWidth - width) / 2;
+        var top = (screenHeight - height) / 2;
         context.FillRectangle(ShadeBrush, new Rect(left, top, width, height));
 
-        DrawText(context, "Итоги заезда", TrackConfig.ScreenWidth / 2.0, top + 6, 16, Brushes.Gold, centered: true);
+        DrawText(context, "Итоги заезда", screenWidth / 2.0, top + 6, 16, Brushes.Gold, centered: true);
         for (var i = 0; i < _results.Count; i++)
             DrawText(context, _results[i], left + 14, top + 30 + i * lineHeight, 12, Brushes.White);
-        DrawText(context, "Enter — в лобби", TrackConfig.ScreenWidth / 2.0, top + height - 18, 10, Brushes.LightGray, centered: true);
+        DrawText(context, exitHint, screenWidth / 2.0, top + height - 18, 10, Brushes.LightGray, centered: true);
     }
 
     private static void DrawText(DrawingContext context, string text, double x, double y, double size, IBrush brush, bool centered = false)

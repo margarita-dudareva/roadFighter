@@ -25,7 +25,7 @@ public sealed partial class OnlinePlayersPanel : UserControl
     {
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("174,158"),
+            ColumnDefinitions = new ColumnDefinitions("310,158"),
             Height = 43, // одинаковая высота строки с кнопкой и без неё
             HorizontalAlignment = HorizontalAlignment.Left,
         };

@@ -1,6 +1,7 @@
 using RoadFighter.Client.Game;
 using RoadFighter.Client.Network;
 using RoadFighter.Shared.Messages;
+using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Client;
 
@@ -15,6 +16,8 @@ public sealed class RacePresenter
     private IReadOnlyList<RoomPlayerInfo> _players = [];
     private long _humanOpponentId;
     private Track _roomTrack = Track.Suburbs;
+    private int _gameRoomId;
+    private int _watchRoomId;
 
     public RacePresenter(ServerConnection server, GameView game, RoomChat chat)
     {
@@ -31,10 +34,32 @@ public sealed class RacePresenter
 
     /// <summary>Игровое поле закрыто (после итогов) — лобби стоит обновить: рекорды могли измениться.</summary>
     public event Action? Closed;
+    public event Action<string>? WatchUnavailable;
+
+    public void WatchRace(int roomId)
+    {
+        if (_game.IsVisible || _watchRoomId != 0 || !_server.IsConnected)
+            return;
+
+        _watchRoomId = roomId;
+        Send(new WatchRaceMessage(_server.Token, roomId));
+    }
+
+    public void CancelWatch()
+    {
+        if (_watchRoomId == 0)
+            return;
+
+        var roomId = _watchRoomId;
+        _watchRoomId = 0;
+        Send(new StopWatchingRaceMessage(_server.Token, roomId));
+    }
 
     /// <summary>Локальная тренировка для одного игрока или двоих за одной клавиатурой.</summary>
     public void StartOffline(Track track = Track.Suburbs, bool solo = false)
     {
+        CancelWatch();
+        _gameRoomId = 0;
         _game.IsVisible = true;
         _game.StartOffline(track, solo);
     }
@@ -43,6 +68,8 @@ public sealed class RacePresenter
     {
         if (!_game.IsVisible)
             return;
+        CancelWatch();
+        _gameRoomId = 0;
         _game.Stop();
         _game.IsVisible = false;
         Closed?.Invoke();
@@ -53,6 +80,8 @@ public sealed class RacePresenter
     {
         _players = [];
         _humanOpponentId = 0;
+        _gameRoomId = 0;
+        _watchRoomId = 0;
         _roomTrack = Track.Suburbs;
         _game.Stop();
         _game.IsVisible = false;
@@ -65,35 +94,64 @@ public sealed class RacePresenter
             case RoomStateMessage state:
                 _players = state.Players;
                 _roomTrack = state.Room.Track;
-                if (_game.IsRaceInProgress && _humanOpponentId != 0 && state.Players.All(p => p.UserId != _humanOpponentId))
+                if (_game.IsRaceInProgress && state.Room.RoomId == _gameRoomId && _humanOpponentId != 0
+                    && state.Players.All(p => p.UserId != _humanOpponentId))
                     _game.SetOpponentLeft();
                 break;
 
             case GameCountdownMessage countdown:
+                CancelWatch();
+                _gameRoomId = countdown.RoomId;
                 ShowCountdown(countdown.Seconds);
                 break;
 
             case RaceStartedMessage started:
-                if (!_game.IsRaceInProgress)
-                    ShowCountdown(0); // отсчёт пропустили (например, он нулевой) — всё равно готовим поле
                 var myId = _server.Session?.UserId ?? 0;
-                _humanOpponentId = started.Participants.FirstOrDefault(p => !p.IsBot && p.UserId != myId)?.UserId ?? 0;
-                _game.StartRace(started, myId);
+                if (started.Participants.Any(p => p.UserId == myId))
+                {
+                    CancelWatch();
+                    _gameRoomId = started.RoomId;
+                    _humanOpponentId = started.Participants.FirstOrDefault(p => !p.IsBot && p.UserId != myId)?.UserId ?? 0;
+                    _game.IsVisible = true;
+                    _game.StartRace(started, myId);
+                }
+                else if (started.RoomId == _watchRoomId)
+                {
+                    _gameRoomId = started.RoomId;
+                    _game.IsVisible = true;
+                    _game.StartWatching(started);
+                }
                 break;
 
-            case RaceSnapshotMessage snapshot:
+            case RaceSnapshotMessage snapshot when snapshot.RoomId == _gameRoomId:
                 _game.ApplySnapshot(snapshot);
                 break;
 
-            case RaceResultsMessage results:
+            case RaceResultsMessage results when results.RoomId == _gameRoomId:
                 if (_game.IsVisible)
                     _game.ShowResults(results.Results.Select(FormatResult).ToList());
                 break;
 
-            case RoomLeftMessage when _game.IsVisible:
+            case RoomLeftMessage left when _game.IsVisible && left.RoomId == _gameRoomId && _watchRoomId == 0:
                 Close();
                 break;
+
+            case RaceWatchStatusMessage status when status.RoomId == _watchRoomId && !status.Accepted:
+                WatchFailed(status.Message);
+                break;
+
+            case ErrorMessage error when _watchRoomId != 0 && !_game.IsVisible
+                && error.Code is ErrorCode.InvalidToken or ErrorCode.NotAuthenticated:
+                WatchFailed(error.Message);
+                break;
         }
+    }
+
+    private void WatchFailed(string message)
+    {
+        _watchRoomId = 0;
+        Close();
+        WatchUnavailable?.Invoke(message);
     }
 
     private void ShowCountdown(int seconds)

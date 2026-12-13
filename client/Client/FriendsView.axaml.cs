@@ -17,6 +17,7 @@ public sealed partial class FriendsView : UserControl
             Notice.IsVisible = false;
         };
         OnlinePlayers.AddFriendRequested += login => AddFriendRequested?.Invoke(login);
+        OnlineRaces.WatchRequested += roomId => WatchRaceRequested?.Invoke(roomId);
         FriendsList.RequestAnswered += (request, accept) => RequestAnswered?.Invoke(request, accept);
         FriendsList.AddToTeamRequested += login => AddToTeamRequested?.Invoke(login);
         FindFriend.AddFriendRequested += login => AddFriendRequested?.Invoke(login);
@@ -28,8 +29,9 @@ public sealed partial class FriendsView : UserControl
     /// <summary>Нажата «добавить в друзья» в колонке «Игроки онлайн»; аргумент — ник.</summary>
     public event Action<string>? AddFriendRequested;
 
-    /// <summary>Поиск игрока по нику или id в колонке «Найти друга».</summary>
+    /// <summary>Поиск игрока по нику или id.</summary>
     public event Action<string>? SearchRequested;
+    public event Action<int>? WatchRaceRequested;
 
     public void ShowSearchResult(PlayerFoundMessage player) => FindFriend.ShowFound(player);
 
@@ -55,6 +57,7 @@ public sealed partial class FriendsView : UserControl
     }
 
     public void SetOnlinePlayers(IEnumerable<OnlinePlayerInfo> players) => OnlinePlayers.SetPlayers(players);
+    public void SetOnlineRaces(IReadOnlyList<LiveRaceInfo> races) => OnlineRaces.SetRaces(races);
 
     public void RaiseBack() => BackRequested?.Invoke(this, EventArgs.Empty);
 

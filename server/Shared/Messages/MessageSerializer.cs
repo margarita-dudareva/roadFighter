@@ -85,6 +85,11 @@ public static class MessageSerializer
             PacketType.GameCountdown => GameCountdownMessage.Read(ref reader),
             PacketType.RaceStarted => RaceStartedMessage.Read(ref reader),
             PacketType.RaceResults => RaceResultsMessage.Read(ref reader),
+            PacketType.GetLiveRaces => GetLiveRacesMessage.Read(ref reader),
+            PacketType.LiveRaces => LiveRacesMessage.Read(ref reader),
+            PacketType.WatchRace => WatchRaceMessage.Read(ref reader),
+            PacketType.StopWatchingRace => StopWatchingRaceMessage.Read(ref reader),
+            PacketType.RaceWatchStatus => RaceWatchStatusMessage.Read(ref reader),
 
             PacketType.PlayerInput => PlayerInputMessage.Read(ref reader),
             PacketType.RaceSnapshot => RaceSnapshotMessage.Read(ref reader),

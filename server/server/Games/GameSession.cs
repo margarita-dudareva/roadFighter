@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using RoadFighter.Server.Common;
+using RoadFighter.Server.Sessions;
 using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
@@ -26,7 +27,9 @@ internal sealed class GameSession : IAsyncDisposable
 
     private readonly Lock _sync = new();
     private readonly List<RoomPlayer> _players = [];
+    private readonly HashSet<ClientSession> _spectators = [];
     private readonly HashSet<long> _invited = [];
+    private readonly bool _allowSpectators;
     private readonly IRaceResultsRecorder _recorder;
     private readonly GameOptions _options;
     private readonly TimeProvider _time;
@@ -40,6 +43,7 @@ internal sealed class GameSession : IAsyncDisposable
     private long _ticks;
     private int _seed;
     private RaceSimulation? _race;
+    private RaceStartedMessage? _raceStarted;
     private RaceCollisionLog? _collisionLog;
 
     public GameSession(
@@ -47,6 +51,7 @@ internal sealed class GameSession : IAsyncDisposable
         string name,
         int maxPlayers,
         bool isPrivate,
+        bool allowSpectators,
         Track track,
         IRaceResultsRecorder recorder,
         GameOptions options,
@@ -57,6 +62,7 @@ internal sealed class GameSession : IAsyncDisposable
         Name = name;
         MaxPlayers = maxPlayers;
         IsPrivate = isPrivate;
+        _allowSpectators = allowSpectators;
         Track = track;
         _recorder = recorder;
         _options = options;
@@ -86,6 +92,37 @@ internal sealed class GameSession : IAsyncDisposable
         {
             return BuildInfoLocked();
         }
+    }
+
+    public LiveRaceInfo? GetLiveRace()
+    {
+        lock (_sync)
+        {
+            return _allowSpectators && _players.Count > 0 && _race is { } race
+                ? new LiveRaceInfo(Id, Track, race.Participants.Where(p => !p.Left).Select(p => p.Login).ToArray())
+                : null;
+        }
+    }
+
+    public bool TryWatch(ClientSession spectator)
+    {
+        lock (_sync)
+        {
+            if (!_allowSpectators || _players.Count == 0 || _race is null || _raceStarted is null)
+                return false;
+
+            _spectators.Add(spectator);
+            spectator.Send(new RaceWatchStatusMessage(Id, true, string.Empty));
+            spectator.Send(_raceStarted);
+            spectator.Send(BuildSnapshotLocked());
+            return true;
+        }
+    }
+
+    public void StopWatching(ClientSession spectator)
+    {
+        lock (_sync)
+            _spectators.Remove(spectator);
     }
 
     public bool IsEmpty
@@ -270,6 +307,12 @@ internal sealed class GameSession : IAsyncDisposable
         await _cts.CancelAsync();
         await _loop;
         _collisionLog?.LogSummary();
+        lock (_sync)
+        {
+            foreach (var spectator in _spectators)
+                spectator.Send(new RaceWatchStatusMessage(Id, false, "Заезд прерван."));
+            _spectators.Clear();
+        }
         _cts.Dispose();
     }
 
@@ -310,7 +353,7 @@ internal sealed class GameSession : IAsyncDisposable
 
                 case RoomStatus.Racing when _race is not null:
                     _race.Step();
-                    BroadcastLocked(BuildSnapshotLocked());
+                    BroadcastLocked(BuildSnapshotLocked(), includeSpectators: true);
                     if (!_race.AllPlayersDone && _race.Time < _options.RaceTimeLimit.TotalSeconds)
                     {
                         return null;
@@ -321,6 +364,7 @@ internal sealed class GameSession : IAsyncDisposable
                     _collisionLog = null;
                     _recordingResults = true;
                     _race = null;
+                    _raceStarted = null;
                     SetStatusLocked(RoomStatus.Waiting);
                     return standings;
 
@@ -347,7 +391,7 @@ internal sealed class GameSession : IAsyncDisposable
 
         _collisionLog = new RaceCollisionLog(_logger, _race.Participants);
         SetStatusLocked(RoomStatus.Racing);
-        BroadcastLocked(new RaceStartedMessage(
+        _raceStarted = new RaceStartedMessage(
             Id,
             (int)_options.RaceTimeLimit.TotalSeconds,
             _seed,
@@ -358,7 +402,8 @@ internal sealed class GameSession : IAsyncDisposable
                 .Select(p => new RaceParticipantInfo(p.Id, p.Login, p.IsBot,
                     p.Racer.Stats.MaxSpeed, p.Racer.Stats.Acceleration, p.Racer.Stats.SteerSpeed,
                     _players.Find(player => player.UserId == p.Id)?.Session.User?.SkinNumber ?? CarSkins.Starter))
-                .ToList()));
+                .ToList());
+        BroadcastLocked(_raceStarted);
         BroadcastStateLocked();
     }
 
@@ -385,7 +430,9 @@ internal sealed class GameSession : IAsyncDisposable
             _recordingResults = false;
             BroadcastLocked(new RaceResultsMessage(
                 Id,
-                results ?? standings.Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, 0, s.RaceTimeMs)).ToList()));
+                results ?? standings.Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, 0, s.RaceTimeMs)).ToList()),
+                includeSpectators: true);
+            _spectators.Clear();
             BroadcastStateLocked();
         }
 
@@ -449,12 +496,16 @@ internal sealed class GameSession : IAsyncDisposable
             BuildInfoLocked(),
             _players.Select(p => new RoomPlayerInfo(p.UserId, p.Login, p.UserId == _hostUserId)).ToList()));
 
-    private void BroadcastLocked(IMessage message)
+    private void BroadcastLocked(IMessage message, bool includeSpectators = false)
     {
         var packet = MessageSerializer.Serialize(message);
         foreach (var player in _players)
         {
             player.Session.Send(packet);
         }
+
+        if (includeSpectators)
+            foreach (var spectator in _spectators)
+                spectator.Send(packet);
     }
 }

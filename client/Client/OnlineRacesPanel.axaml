@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.OnlineRacesPanel">
+  <Grid>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="Rows" Spacing="14" Margin="0,0,12,10" />
+    </ScrollViewer>
+    <TextBlock x:Name="Empty" Text="Сейчас нет активных заездов" Margin="0,16,0,0"
+               FontSize="26" Foreground="White" HorizontalAlignment="Center" />
+  </Grid>
+</UserControl>

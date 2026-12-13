@@ -161,7 +161,7 @@ public sealed class LobbyPresenter
         };
 
         _onlineTimer = new DispatcherTimer { Interval = OnlineRefreshInterval };
-        _onlineTimer.Tick += (_, _) => Send(new GetOnlinePlayersMessage(_server.Token));
+        _onlineTimer.Tick += (_, _) => RefreshOnlineLists();
     }
 
     /// <summary>Вход выполнен: загружаем всё, что показывает лобби.</summary>
@@ -181,6 +181,7 @@ public sealed class LobbyPresenter
         _skinRequest = null;
         ProfileChanged?.Invoke(null);
         _onlineTimer.Stop();
+        _friendsView.SetOnlineRaces([]);
         _friends.Clear();
         _lobbyFriends.SetFriends([]);
         _popup.SetFriends([]);
@@ -231,7 +232,7 @@ public sealed class LobbyPresenter
     /// <summary>Запросить у сервера топ-10 трассы по времени.</summary>
     public void RequestTrackTop(Track track) => Send(new GetTrackTopMessage(_server.Token, track, TrackTopPopup.TopSize));
 
-    /// <summary>Открыта/закрыта вкладка «Друзья»: пока она открыта, список игроков онлайн обновляется сам.</summary>
+    /// <summary>Пока открыта вкладка «Друзья», списки игроков и заездов обновляются автоматически.</summary>
     public void SetFriendsTabOpen(bool open)
     {
         if (!open)
@@ -242,8 +243,14 @@ public sealed class LobbyPresenter
 
         Send(new GetFriendsMessage(_server.Token));
         Send(new GetFriendRequestsMessage(_server.Token));
-        Send(new GetOnlinePlayersMessage(_server.Token));
+        RefreshOnlineLists();
         _onlineTimer.Start();
+    }
+
+    public void RefreshOnlineLists()
+    {
+        Send(new GetOnlinePlayersMessage(_server.Token));
+        Send(new GetLiveRacesMessage(_server.Token));
     }
 
     private void OnRequestAnswered(FriendRequestInfo request, bool accept)
@@ -356,6 +363,10 @@ public sealed class LobbyPresenter
 
             case OnlinePlayersMessage online:
                 _friendsView.SetOnlinePlayers(online.Players);
+                break;
+
+            case LiveRacesMessage live:
+                _friendsView.SetOnlineRaces(live.Races);
                 break;
 
             case PlayerFoundMessage found:

@@ -12,10 +12,10 @@
     <TextBlock Text="Друзья" Width="560" TextAlignment="Center"
                FontSize="52" FontWeight="Bold" Foreground="White"
                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-10,69,0,0" />
-    <TextBlock Text="Найти друга" Width="560" TextAlignment="Center"
+    <TextBlock Text="Игроки онлайн" Width="560" TextAlignment="Center"
                FontSize="52" FontWeight="Bold" Foreground="White"
                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="650,69,0,0" />
-    <TextBlock Text="Игроки онлайн" Width="600" TextAlignment="Center"
+    <TextBlock Text="Игры онлайн" Width="600" TextAlignment="Center"
                FontSize="52" FontWeight="Bold" Foreground="White"
                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1305,69,0,0" />
 
@@ -23,13 +23,12 @@
     <local:FriendsListPanel x:Name="FriendsList" Width="574" Margin="0,160,0,0"
                             HorizontalAlignment="Left" VerticalAlignment="Stretch" />
 
-    <!-- Средняя колонка: поиск друга (поле x=677…1184, y=164) -->
-    <local:FindFriendPanel x:Name="FindFriend" Margin="677,164,0,0"
-                           HorizontalAlignment="Left" VerticalAlignment="Top" />
+    <Grid Width="507" Margin="677,164,0,80" HorizontalAlignment="Left" RowDefinitions="Auto,*">
+      <local:FindFriendPanel x:Name="FindFriend" />
+      <local:OnlinePlayersPanel x:Name="OnlinePlayers" Grid.Row="1" Margin="0,32,0,0" />
+    </Grid>
 
-    <!-- Правая колонка: игроки онлайн (x от 1290, под заголовком) -->
-    <local:OnlinePlayersPanel x:Name="OnlinePlayers" Width="630" Margin="1290,160,0,0"
-                              HorizontalAlignment="Left" VerticalAlignment="Stretch" />
+    <local:OnlineRacesPanel x:Name="OnlineRaces" Margin="1320,164,34,80" />
 
     <!-- Короткое сообщение внизу: «добавлен в друзья», «приглашение отправлено», ошибки -->
     <TextBlock x:Name="Notice" FontSize="28" FontWeight="SemiBold" Foreground="White" TextAlignment="Center"

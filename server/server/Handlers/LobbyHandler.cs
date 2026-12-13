@@ -12,6 +12,15 @@ internal sealed class LobbyHandler(GameManager games)
     public void HandleListRooms(ClientSession session) =>
         session.Send(new RoomListMessage(games.ListPublicRooms()));
 
+    public void HandleGetLiveRaces(ClientSession session, AuthenticatedUser user) =>
+        session.Send(new LiveRacesMessage(games.ListLiveRaces(user.UserId)));
+
+    public void HandleWatchRace(ClientSession session, AuthenticatedUser user, WatchRaceMessage message) =>
+        games.WatchRace(Player(session, user), message.RoomId);
+
+    public void HandleStopWatchingRace(ClientSession session, StopWatchingRaceMessage message) =>
+        games.StopWatching(session, message.RoomId);
+
     public void HandleCreateRoom(ClientSession session, AuthenticatedUser user, CreateRoomMessage message)
     {
         // При успехе игрок получит RoomState от самой комнаты.
