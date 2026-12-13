@@ -34,6 +34,14 @@ public static class AchievementCodes
     public const string FirstWin = "first_win";
     public const string Score1000 = "score_1000";
     public const string FirstFriend = "first_friend";
+    public const string NoTrafficHits = "no_traffic_hits";
+    public const string NoSkids = "no_skids";
+    public const string AllRaceCoins = "all_race_coins";
+    public const string AllTracksFinished = "all_tracks_finished";
+
+    public static IReadOnlyList<(int Seconds, string Code)> CleanDrivingMilestones { get; } =
+        Array.AsReadOnly<(int, string)>([(10, "clean_driving_10"), (30, "clean_driving_30"),
+            (60, "clean_driving_60"), (90, "clean_driving_90")]);
 }
 
 public sealed record InventoryItemInfo(ItemType Type, string Code, int Quantity, bool Equipped)

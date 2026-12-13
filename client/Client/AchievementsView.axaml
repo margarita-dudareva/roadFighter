@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RoadFighter.Client.AchievementsView">
+  <Grid RowDefinitions="Auto,*" MaxWidth="1480" Margin="90,54,90,54">
+    <Grid Height="78">
+      <Button x:Name="BackButton" Content="← Назад" FontSize="26" Cursor="Hand"
+              Background="#ED201428" Foreground="White" VerticalAlignment="Center" />
+      <TextBlock Text="Достижения" FontSize="52" FontWeight="Bold" Foreground="White"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <Border x:Name="Progress" Background="#ED201428" CornerRadius="6" Padding="18,9"
+              HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="False">
+        <TextBlock x:Name="EarnedCount" FontSize="25" Foreground="White" />
+      </Border>
+    </Grid>
+    <UniformGrid Grid.Row="1" x:Name="Cards" Columns="3" Margin="-10,20,-10,0"
+                 VerticalAlignment="Center" />
+  </Grid>
+</UserControl>

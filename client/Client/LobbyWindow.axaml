@@ -33,9 +33,9 @@
         </StackPanel>
       </Grid>
       <!-- Заголовки колонок (по макету: центры x=805 и x=1272, по вертикали y≈108) -->
-      <TextBlock Text="Достижения" Width="400" TextAlignment="Center"
-                 FontSize="48" FontWeight="Bold" Foreground="White"
-                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="605,19,0,0" />
+      <Button x:Name="AchievementsButton" Content="Достижения" Width="400" HorizontalContentAlignment="Center"
+              FontSize="48" FontWeight="Bold" Foreground="White" Background="Transparent" BorderThickness="0"
+              Padding="0" Cursor="Hand" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="605,19,0,0" />
       <TextBlock x:Name="FriendsTitle" Text="Друзья" Width="300" Cursor="Hand" TextAlignment="Center"
                  FontSize="48" FontWeight="Bold" Foreground="White"
                  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1122,19,0,0" />
@@ -130,6 +130,7 @@
       <!-- Вкладка «Друзья»: рисуется поверх лобби в том же окне -->
       <local:FriendsView x:Name="Friends" IsVisible="False" />
       <local:SkinShopView x:Name="SkinShop" IsVisible="False" />
+      <local:AchievementsView x:Name="Achievements" IsVisible="False" />
 
       <!-- Предупреждения (например, «сначала удалите текущего напарника») -->
       <local:MessagePopup x:Name="WarningPopup" IsVisible="False" />

@@ -34,9 +34,12 @@ public sealed class GameView : Control
     private const double GoBannerSeconds = 1;
     private const int ChatLinesShown = 5;
     private const double ChatLineSeconds = 12;
+    // На спидометре базовые 360 пикселей в секунду соответствуют 240 км/ч.
+    private const float KilometersPerHourPerPixelPerSecond = 2f / 3f;
 
     private static readonly IBrush ShadeBrush = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0));
     private static readonly IBrush ChatBrush = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
+    private static readonly IBrush ProgressTrackBrush = new SolidColorBrush(Color.FromArgb(76, 255, 255, 255));
 
     private readonly HashSet<Key> _pressed = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -117,11 +120,10 @@ public sealed class GameView : Control
         if (me is not null)
             _myName = me.Login;
         if (opponent is not null)
-            _opponentName = opponent.IsBot ? $"{opponent.Login} (компьютер)" : opponent.Login;
+            _opponentName = opponent.Login;
 
         NewRace(TrackProfiles.Create(started.Track, started.Seed, started.TrackPieces),
-            me?.Stats ?? CarStats.Base, opponent?.Stats ?? CarStats.Base,
-            me?.SkinNumber, opponent?.SkinNumber ?? CarSkins.Starter);
+            me?.Stats ?? CarStats.Base, me?.SkinNumber, opponent?.SkinNumber ?? CarSkins.Starter);
         _raceStart = Now;
         _phase = Phase.Racing;
         Begin();
@@ -188,7 +190,7 @@ public sealed class GameView : Control
         InvalidateVisual();
     }
 
-    private void NewRace(TrackConfig config, CarStats? myStats = null, CarStats? opponentStats = null,
+    private void NewRace(TrackConfig config, CarStats? myStats = null,
         byte? mySkin = null, byte opponentSkin = CarSkins.Starter)
     {
         if (_config?.Theme != config.Theme)
@@ -211,7 +213,7 @@ public sealed class GameView : Control
         _traffic.PrepareSkin(_opponentRaceSkin);
         _world = new RaceWorld(config.Layout, config.Seed);
         _me = new PredictedRacer(_world, myStats ?? CarStats.Base);
-        _opponent = new RemoteRacer(_world, opponentStats ?? CarStats.Base);
+        _opponent = new RemoteRacer(_world);
         _offlineSecond = null;
         _tick = 0;
         _serverTick = 0;
@@ -353,7 +355,7 @@ public sealed class GameView : Control
         }
     }
 
-    /// <summary>Рисует дорогу, препятствия, машины и показатели скорости и времени.</summary>
+    /// <summary>Рисует дорогу, препятствия, машины и данные заезда.</summary>
     private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time, byte skin)
     {
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
@@ -364,10 +366,43 @@ public sealed class GameView : Control
         _traffic.DrawTraffic(context, offsetX, racer.Distance, _world, time);
         _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now, skin);
 
-        var status = racer.Flags.HasFlag(RacerFlags.Finished) ? $"ФИНИШ {racer.RaceTime:F2} c"
-            : $"{racer.Speed / racer.MaxSpeed * 100:F0}%  {racer.RaceTime:F1} c";
-        DrawText(context, name, offsetX + 6, 4, 12, Brushes.White);
-        DrawText(context, status, offsetX + 6, 20, 14, Brushes.White);
+        DrawRaceHud(context, offsetX, racer, name, _world.Layout);
+    }
+
+    private static void DrawRaceHud(DrawingContext context, int offsetX, IRacerView racer, string name, TrackLayout layout)
+    {
+        const int maxPanelWidth = 104, panelHeight = 72, padding = 6, top = 6;
+        const int leftMargin = 6, roadGap = 4;
+        var panelWidth = Math.Min(maxPanelWidth, layout.RoadLeft - leftMargin - roadGap);
+        var barWidth = panelWidth - 2 * padding;
+        if (barWidth <= 0)
+            return;
+
+        var left = offsetX + leftMargin;
+        var x = left + padding;
+        var panel = new Rect(left, top, panelWidth, panelHeight);
+        context.FillRectangle(ShadeBrush, panel, 4);
+        using var clip = context.PushClip(panel);
+
+        var playerName = Format(name, 12, Brushes.White);
+        playerName.MaxTextWidth = barWidth;
+        playerName.MaxLineCount = 1;
+        playerName.Trimming = TextTrimming.CharacterEllipsis;
+        context.DrawText(playerName, new Point(x, top + 5));
+
+        var speed = racer.Speed * KilometersPerHourPerPixelPerSecond;
+        DrawText(context, $"{speed:F0} км/ч", x, top + 21, 14, Brushes.White);
+
+        var finished = racer.Flags.HasFlag(RacerFlags.Finished);
+        var progress = finished ? 1f : Math.Clamp(
+            (racer.Distance - RaceRules.StartDistance) / (layout.FinishDistance - RaceRules.StartDistance), 0f, 1f);
+        var bar = new Rect(x, top + 43, barWidth, 5);
+        context.FillRectangle(ProgressTrackBrush, bar, 2);
+        if (progress > 0)
+            context.FillRectangle(Brushes.Gold, bar.WithWidth(bar.Width * progress), 2);
+
+        var time = Tracks.FormatTime((int)Math.Round(racer.RaceTime * 1000));
+        DrawText(context, $"{(finished ? "Финиш" : "Время")} {time}", x, top + 53, 11, Brushes.White);
     }
 
     /// <summary>Отсчёт «3, 2, 1» до старта и «СТАРТ!» в первую секунду заезда.</summary>

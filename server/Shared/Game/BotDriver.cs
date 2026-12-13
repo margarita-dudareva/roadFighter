@@ -14,6 +14,8 @@ public sealed class BotDriver
     private const float Step = 0.1f;
     /// <summary>Если до столкновения меньше — тормозим, раз увернуться некуда.</summary>
     private const float BrakeThreshold = 0.45f;
+    /// <summary>На малой скорости оставляем возможность ехать и рулить, даже если все полосы заняты.</summary>
+    private const float ManeuverSpeed = 60f;
     /// <summary>Запас по ширине при объезде, px.</summary>
     private const float Clearance = 3f;
 
@@ -46,14 +48,14 @@ public sealed class BotDriver
             }
             else
             {
-                // свободных полос нет: прячемся в попутную (стоять на встречной или между полосами опасно) и тормозим,
-                // если помеха близко
+                // Свободных полос нет: уходим в попутную и сбрасываем скорость, сохраняя возможность маневрировать.
                 var forward = lanes.Where(l => l.Speed > 0)
                     .Select(l => (X: (float)l.X, Free: TimeToBlock(racer, l.X, time)))
                     .OrderByDescending(l => l.Free)
                     .FirstOrDefault();
                 _targetX = forward.X > 0 ? forward.X : best.X;
-                brake = Math.Min(here, forward.X > 0 ? forward.Free : best.Free) < BrakeThreshold;
+                brake = racer.Speed > ManeuverSpeed
+                    && Math.Min(here, forward.X > 0 ? forward.Free : best.Free) < BrakeThreshold;
             }
         }
         else if (lanes.Any(l => l.Speed < 0 && Math.Abs(l.X - current) < 1)
@@ -83,7 +85,7 @@ public sealed class BotDriver
     private float TimeToBlock(Racer racer, float x, float time)
     {
         var bottom = racer.CarBottom;
-        var speed = Math.Max(racer.Speed, 60f); // даже стоя бот собирается тронуться
+        var speed = Math.Max(racer.Speed, ManeuverSpeed);
         for (var t = 0f; t <= Horizon; t += Step)
         {
             var from = bottom + speed * t - 2;

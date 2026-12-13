@@ -176,4 +176,19 @@ internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
         await reader.ReadAsync(cancellationToken);
         return new PlayerStats(reader.GetInt32(0), (int)reader.GetInt64(1), (int)reader.GetInt64(2));
     }
+
+    public async Task<bool> HasFinishedAllTracksAsync(long userId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT COUNT(DISTINCT track) = @track_count
+            FROM scores
+            WHERE user_id = @id AND race_time_ms > 0 AND track BETWEEN @first AND @last
+            """);
+        command.Parameters.AddWithValue("id", userId);
+        command.Parameters.AddWithValue("track_count", Tracks.All.Count());
+        command.Parameters.AddWithValue("first", (short)Track.Suburbs);
+        command.Parameters.AddWithValue("last", (short)Track.Countryside);
+        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
+    }
 }

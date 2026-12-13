@@ -40,6 +40,7 @@ internal sealed class GameSession : IAsyncDisposable
     private long _ticks;
     private int _seed;
     private RaceSimulation? _race;
+    private RaceCollisionLog? _collisionLog;
 
     public GameSession(
         int id,
@@ -268,6 +269,7 @@ internal sealed class GameSession : IAsyncDisposable
     {
         await _cts.CancelAsync();
         await _loop;
+        _collisionLog?.LogSummary();
         _cts.Dispose();
     }
 
@@ -315,6 +317,8 @@ internal sealed class GameSession : IAsyncDisposable
                     }
 
                     var standings = BuildStandingsLocked();
+                    _collisionLog?.LogSummary();
+                    _collisionLog = null;
                     _recordingResults = true;
                     _race = null;
                     SetStatusLocked(RoomStatus.Waiting);
@@ -341,6 +345,7 @@ internal sealed class GameSession : IAsyncDisposable
             _race.AddBot(BotUserId, BotLogin, botStats);
         }
 
+        _collisionLog = new RaceCollisionLog(_logger, _race.Participants);
         SetStatusLocked(RoomStatus.Racing);
         BroadcastLocked(new RaceStartedMessage(
             Id,
@@ -393,7 +398,7 @@ internal sealed class GameSession : IAsyncDisposable
         {
             try
             {
-                await _recorder.GrantAchievementsAsync(results, cancellationToken);
+                await _recorder.GrantAchievementsAsync(standings, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -414,16 +419,21 @@ internal sealed class GameSession : IAsyncDisposable
         foreach (var p in participants.Where(p => p.Racer.Finished).OrderBy(p => p.Racer.RaceTime))
         {
             var timeMs = Math.Max(1, (int)Math.Round(p.Racer.RaceTime * 1000));
-            standings.Add(new RaceStanding(p.Id, p.Login, standings.Count + 1, p.Racer.Score, Finished: true, timeMs));
+            standings.Add(new RaceStanding(p.Id, p.Login, standings.Count + 1, p.Racer.Score, Finished: true, timeMs,
+                DrivingStats(p)));
         }
 
         foreach (var p in participants.Where(p => !p.Racer.Finished).OrderByDescending(p => p.Racer.Distance))
         {
-            standings.Add(new RaceStanding(p.Id, p.Login, standings.Count + 1, 0, Finished: false, RaceTimeMs: 0));
+            standings.Add(new RaceStanding(p.Id, p.Login, standings.Count + 1, 0, Finished: false, RaceTimeMs: 0,
+                DrivingStats(p)));
         }
 
         return standings;
     }
+
+    private static RaceDrivingStats DrivingStats(RaceParticipant participant) =>
+        new(participant.Racer.Hits, participant.Racer.Skids, participant.LongestCleanDrivingTicks);
 
     private void SetStatusLocked(RoomStatus status)
     {

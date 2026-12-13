@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using RoadFighter.Server.Games;
 using RoadFighter.Server.Tests.Infrastructure;
 using RoadFighter.Shared.Game;
@@ -9,6 +10,32 @@ namespace RoadFighter.Server.Tests;
 /// <summary>Бот-соперник на сервере и топ-10 по времени на каждой трассе.</summary>
 public class BotAndTrackTopTests
 {
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 300)]
+    public async Task RaceWithBot_OnlyAwardsCoinsWhenPlayerWins(bool botWon, int expectedCoins)
+    {
+        await using var server = await TestServer.StartAsync();
+        using var player = await TestClient.ConnectAndRegisterAsync(server, "Alice");
+        var human = new RaceStanding(player.UserId, "Alice", botWon ? 2 : 1, 2500, Finished: true, RaceTimeMs: 50_000, default);
+        var bot = new RaceStanding(GameSession.BotUserId, GameSession.BotLogin, botWon ? 1 : 2,
+            botWon ? 2600 : 2400, Finished: true, RaceTimeMs: botWon ? 40_000 : 60_000, default);
+        var recorder = server.Services.GetRequiredService<IRaceResultsRecorder>();
+
+        var results = await recorder.RecordAsync(1, Track.Bridge,
+            botWon ? [bot, human] : [human, bot], CancellationToken.None);
+
+        var playerResult = Assert.Single(results, result => result.UserId == player.UserId);
+        Assert.Equal(expectedCoins, playerResult.CoinsEarned);
+        Assert.Equal(2500, playerResult.Score);
+        Assert.Equal(0, Assert.Single(results, result => result.UserId == GameSession.BotUserId).CoinsEarned);
+
+        await player.SendAsync(new GetProfileMessage(player.Token));
+        var profile = await player.WaitForAsync<ProfileMessage>();
+        Assert.Equal(500 + expectedCoins, profile.Coins);
+        Assert.Equal(2500, profile.BestScore);
+    }
+
     [Fact]
     public async Task StartGame_Alone_RacesAgainstServerBot()
     {

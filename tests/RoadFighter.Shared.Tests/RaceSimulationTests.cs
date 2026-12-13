@@ -135,4 +135,66 @@ public class RaceSimulationTests
 
         Assert.True(finished >= 4, $"Бот доехал в {finished} заездах из 5.");
     }
+
+    [Theory]
+    [InlineData(Track.Mountain, 4)]
+    [InlineData(Track.Forest, 6)]
+    [InlineData(Track.Beach, 5)]
+    public void Bot_ContinuesWhenAllLanesAreBlocked(Track track, int seed)
+    {
+        var race = new RaceSimulation(TrackLayout.For(track), seed);
+        var bot = race.AddBot(-1, "Бот", CarStats.Base with { MaxSpeed = CarStats.Base.MaxSpeed * 0.92f });
+        var ticksWithoutProgress = 0;
+        var previousDistance = bot.Racer.Distance;
+
+        while (!bot.Racer.Finished && race.Time < 180)
+        {
+            race.Step();
+            ticksWithoutProgress = bot.Racer.Distance > previousDistance ? 0 : ticksWithoutProgress + 1;
+            previousDistance = bot.Racer.Distance;
+            Assert.True(ticksWithoutProgress < 5 * RaceRules.TickRate, $"Бот стоит на месте уже 5 с, время заезда {race.Time:F1} с.");
+        }
+
+        Assert.True(bot.Racer.Finished);
+    }
+
+    [Fact]
+    public void CleanDriving_RequiresMovementAndRestartsAfterAnObstacleHit()
+    {
+        var layout = new TrackLayout
+        {
+            Track = Track.Suburbs,
+            TrackPieces = 200,
+            RoadLeft = 100,
+            RoadRight = 220,
+            PlayerStartX = 160,
+            FinishStripeY = 43,
+            MudSprite = null,
+            Obstacles = [new(new SpriteSize(30, 20), 1, [new(160)])],
+        };
+        var race = new RaceSimulation(layout, seed: 1);
+        var player = race.AddPlayer(1, "Alice", CarStats.Base);
+        var ticks = 10 * RaceRules.TickRate;
+
+        for (var i = 0; i < ticks; i++)
+            race.Step();
+        Assert.Equal(0, player.LongestCleanDrivingTicks);
+
+        player.AddInputs(1, [Gas.Pack()]);
+        for (var i = 0; i < ticks; i++)
+            race.Step();
+        Assert.Equal(ticks, player.LongestCleanDrivingTicks);
+
+        var obstacle = Assert.Single(race.World.Obstacles);
+        player.Racer.Restore(player.Racer.Capture() with { Distance = obstacle.WorldY - 101 });
+        race.Step();
+        Assert.Equal(ticks, player.LongestCleanDrivingTicks);
+        Assert.True(Assert.Single(player.Racer.Capture().ObstacleHit));
+
+        for (var i = 0; i < ticks; i++)
+            race.Step();
+        Assert.Equal(ticks, player.LongestCleanDrivingTicks);
+        race.Step();
+        Assert.Equal(ticks + 1, player.LongestCleanDrivingTicks);
+    }
 }

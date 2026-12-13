@@ -11,7 +11,6 @@ public interface IRacerView
     /// <summary>X центра машины внутри своей половины экрана.</summary>
     float CarX { get; }
     float Speed { get; }
-    float MaxSpeed { get; }
     float RaceTime { get; }
     RacerFlags Flags { get; }
     /// <summary>Положение препятствия для этой машины (пешеходы идут, когда она подъезжает).</summary>
@@ -55,7 +54,6 @@ public sealed class PredictedRacer : IRacerView
     public float Distance => Lerp(_previousDistance, _racer.Distance) + _errorDistance;
     public float CarX => Lerp(_previousX, _racer.CarX) + _errorX;
     public float Speed => _racer.Speed;
-    public float MaxSpeed => _racer.Stats.MaxSpeed;
     public float RaceTime => _racer.RaceTime;
     public RacerFlags Flags => _racer.Flags;
     public float ObstacleX(int index) => _racer.ObstacleX(index);
@@ -125,18 +123,16 @@ public sealed class RemoteRacer : IRacerView
     private float _targetX;
     private RacerState? _state;
 
-    public RemoteRacer(RaceWorld world, CarStats stats)
+    public RemoteRacer(RaceWorld world)
     {
         Distance = _targetDistance = RaceRules.StartDistance;
         CarX = _targetX = world.Layout.PlayerStartX;
-        MaxSpeed = stats.MaxSpeed;
         StartX = world.Obstacles.Select(o => (float)o.Placement.StartX).ToArray();
     }
 
     public float Distance { get; private set; }
     public float CarX { get; private set; }
     public float Speed => _state?.Speed ?? 0;
-    public float MaxSpeed { get; }
     public float RaceTime => _state?.RaceTime ?? 0;
     public RacerFlags Flags => _state?.Flags ?? RacerFlags.None;
     private float[] StartX { get; }

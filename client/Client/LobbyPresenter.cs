@@ -51,6 +51,7 @@ public sealed class LobbyPresenter
         || (_room.Status == RoomStatus.Waiting && _room.HostUserId == _server.Session?.UserId));
     public event Action? TrackSelectionChanged;
     public event Action<ProfileMessage?>? ProfileChanged;
+    public event Action<AchievementInfo>? AchievementUnlocked;
     public event Action<SkinSelectionResultMessage>? SkinSelectionCompleted;
 
     /// <summary>Напарник по комнате изменился: первый другой игрок в комнате или <c>null</c>, если мы одни.</summary>
@@ -300,6 +301,10 @@ public sealed class LobbyPresenter
         {
             case ProfileMessage profile when profile.UserId == _server.Session?.UserId:
                 ProfileChanged?.Invoke(profile);
+                break;
+
+            case AchievementUnlockedMessage unlocked when _server.Session is not null:
+                AchievementUnlocked?.Invoke(unlocked.Achievement);
                 break;
 
             case SkinSelectionResultMessage selection:

@@ -7,7 +7,10 @@ namespace RoadFighter.Server.Games;
 internal sealed record RoomPlayer(long UserId, string Login, ClientSession Session);
 
 /// <summary>Место игрока по итогам гонки (до начисления наград).</summary>
-internal sealed record RaceStanding(long UserId, string Login, int Place, int Score, bool Finished, int RaceTimeMs);
+internal sealed record RaceStanding(long UserId, string Login, int Place, int Score, bool Finished, int RaceTimeMs,
+    RaceDrivingStats Driving);
+
+internal readonly record struct RaceDrivingStats(int TrafficHits, int Skids, int LongestCleanDrivingTicks);
 
 /// <summary>Сохраняет итоги гонки и начисляет награды.</summary>
 internal interface IRaceResultsRecorder
@@ -16,5 +19,5 @@ internal interface IRaceResultsRecorder
     Task<IReadOnlyList<RaceResultEntry>> RecordAsync(int roomId, Track track, IReadOnlyList<RaceStanding> standings, CancellationToken cancellationToken);
 
     /// <summary>Выдаёт достижения — вызывается после того, как игроки получили итоги.</summary>
-    Task GrantAchievementsAsync(IReadOnlyList<RaceResultEntry> results, CancellationToken cancellationToken);
+    Task GrantAchievementsAsync(IReadOnlyList<RaceStanding> standings, CancellationToken cancellationToken);
 }

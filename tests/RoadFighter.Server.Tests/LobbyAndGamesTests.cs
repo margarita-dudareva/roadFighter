@@ -162,13 +162,16 @@ public class LobbyAndGamesTests
             Assert.Equal(results[0].Score / 10 + 50, results[0].CoinsEarned);
             Assert.Equal(results[1].Score / 10, results[1].CoinsEarned);
 
+            await alice.WaitForAsync<AchievementUnlockedMessage>(message => message.Achievement.Code == AchievementCodes.Score1000);
             await alice.SendAsync(new GetProfileMessage(alice.Token));
             var profile = await alice.WaitForAsync<ProfileMessage>();
             Assert.Equal(500 + results[0].CoinsEarned, profile.Coins);
             Assert.Equal((results[0].Score, 1, 1), (profile.BestScore, profile.RacesPlayed, profile.Wins));
-            Assert.Equal(
-                [AchievementCodes.FirstRace, AchievementCodes.FirstWin, AchievementCodes.Score1000],
-                profile.Achievements.Select(a => a.Code).Order());
+            var unlocked = profile.Achievements.Select(a => a.Code).ToHashSet();
+            Assert.Subset(unlocked, new HashSet<string> { AchievementCodes.FirstRace, AchievementCodes.FirstWin, AchievementCodes.Score1000 });
+            var aliceState = Assert.Single(finished.Racers, racer => racer.UserId == alice.UserId).State;
+            Assert.Equal(aliceState.Hits == 0, unlocked.Contains(AchievementCodes.NoTrafficHits));
+            Assert.Equal(aliceState.Skids == 0, unlocked.Contains(AchievementCodes.NoSkids));
 
             await bob.SendAsync(new GetTopScoresMessage(bob.Token, 10));
             var top = (await bob.WaitForAsync<TopScoresMessage>()).Entries;

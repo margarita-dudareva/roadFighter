@@ -84,6 +84,7 @@ public sealed class Racer
     }
 
     public RaceWorld World => _world;
+    public event Action<RaceCollisionKind>? Collision;
     public CarStats Stats { get; }
     public float Distance { get; private set; }
     public float Speed { get; private set; }
@@ -290,6 +291,8 @@ public sealed class Racer
                 _slowdownRemaining = SlowdownDuration;
             }
             _obstacleHit[i] = true;
+            var kind = obstacle.Placement.EndX.HasValue ? RaceCollisionKind.MovingObstacle : RaceCollisionKind.RoadObstacle;
+            Collision?.Invoke(kind);
         }
     }
 
@@ -345,6 +348,7 @@ public sealed class Racer
         }
 
         Hits++;
+        Collision?.Invoke(RaceCollisionKind.Traffic);
     }
 
     // Если удар пришёлся ровно по центру, направление отброса определяется по чётности id.
@@ -374,6 +378,7 @@ public sealed class Racer
 
             _lastMudId = mud.Id;
             StartSkid(mud.X + mud.Width / 2f);
+            Collision?.Invoke(RaceCollisionKind.RoadObstacle);
             return;
         }
     }

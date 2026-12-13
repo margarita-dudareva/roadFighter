@@ -26,6 +26,13 @@ public sealed partial class LobbyWindow : Window
 
         _lobby = new LobbyPresenter(_server, Rating, Friends, LobbyFriends, FriendsPopup, InvitePopup, WarningPopup);
         _lobby.ProfileChanged += UpdateProfile;
+        _lobby.AchievementUnlocked += Achievements.Unlock;
+        Achievements.BackRequested += CloseAchievements;
+        AchievementsButton.Click += (_, _) =>
+        {
+            LobbyView.IsVisible = false;
+            Achievements.Open();
+        };
         _lobby.SkinSelectionCompleted += SkinShop.FinishSelection;
         SkinShop.SkinRequested += _lobby.SelectSkin;
         SkinShop.BackRequested += ShowLobby;
@@ -162,6 +169,7 @@ public sealed partial class LobbyWindow : Window
     {
         CoinBalance.Text = profile?.Coins.ToString("N0") ?? "—";
         SkinShop.SetProfile(profile);
+        Achievements.SetProfile(profile);
         var equipped = CarSkins.EquippedNumber(profile?.Inventory ?? []);
         if (Game.EquippedSkin != equipped)
         {
@@ -240,6 +248,7 @@ public sealed partial class LobbyWindow : Window
         Register.IsVisible = false;
         Friends.IsVisible = false;
         SkinShop.IsVisible = false;
+        Achievements.IsVisible = false;
         LobbyView.IsVisible = true;
     }
 
@@ -252,6 +261,7 @@ public sealed partial class LobbyWindow : Window
         LobbyView.IsVisible = false;
         Friends.IsVisible = false;
         SkinShop.IsVisible = false;
+        Achievements.IsVisible = false;
         Register.IsVisible = false;
         Login.IsVisible = true;
         Login.Reset(message);
@@ -273,6 +283,12 @@ public sealed partial class LobbyWindow : Window
             if (!visible)
                 _lobby.RefreshLobby();
         }
+    }
+
+    private void CloseAchievements()
+    {
+        ShowLobby();
+        AchievementsButton.Focus();
     }
 
     // Esc: из регистрации — ко входу, из вкладки «Друзья» — в лобби, иначе закрыть окно (пока нет кнопки «Выход»).
@@ -304,6 +320,8 @@ public sealed partial class LobbyWindow : Window
             ShowFriends(false);
         else if (SkinShop.IsVisible)
             ShowLobby();
+        else if (Achievements.IsVisible)
+            CloseAchievements();
         else
             Close();
     }

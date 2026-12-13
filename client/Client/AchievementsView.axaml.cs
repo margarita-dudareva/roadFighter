@@ -1,0 +1,108 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using RoadFighter.Shared.Game;
+using RoadFighter.Shared.Messages;
+
+namespace RoadFighter.Client;
+
+public sealed partial class AchievementsView : UserControl
+{
+    private static readonly IBrush FrameBrush = new SolidColorBrush(Color.Parse("#684875"));
+    private static readonly IBrush CardBrush = new SolidColorBrush(Color.Parse("#ED201428"));
+    private static readonly IBrush DescriptionBrush = new SolidColorBrush(Color.Parse("#E5D9EC"));
+    private static readonly IBrush EarnedBrush = new SolidColorBrush(Color.Parse("#FFD695"));
+    private readonly HashSet<string> _earned = [];
+    private readonly Dictionary<string, (Border Frame, TextBlock Status, string? Unavailable)> _cards = [];
+    private bool _profileLoaded;
+
+    public event Action? BackRequested;
+
+    public AchievementsView()
+    {
+        InitializeComponent();
+        BackButton.Click += (_, _) => BackRequested?.Invoke();
+
+        AddCard(AchievementCodes.NoTrafficHits, "Аккуратист", "Пройди трассу, не задев ни одной машины трафика.");
+        AddCard(AchievementCodes.NoSkids, "Без заноса", "Пройди трассу без единого заноса.");
+        foreach (var (seconds, code) in AchievementCodes.CleanDrivingMilestones)
+            AddCard(code, $"Чистая езда {seconds}", $"Проедь {seconds} секунд подряд без столкновений и заносов.");
+        AddCard(AchievementCodes.AllRaceCoins, "Скупой рыцарь", "Собери все монетки на трассе за один заезд.",
+            "На трассах пока нет монет");
+        var availableTracks = Tracks.All.Count(TrackLayout.IsAvailable);
+        AddCard(AchievementCodes.AllTracksFinished, "Гонщик-путешественник", "Финишируй на каждой из 6 трасс.",
+            availableTracks < Tracks.All.Count() ? $"Доступно {availableTracks} из 6 трасс" : null);
+        UpdateCards();
+    }
+
+    public void Open()
+    {
+        IsVisible = true;
+        BackButton.Focus();
+    }
+
+    public void SetProfile(ProfileMessage? profile)
+    {
+        _profileLoaded = profile is not null;
+        _earned.Clear();
+        if (profile is not null)
+            _earned.UnionWith(profile.Achievements.Select(achievement => achievement.Code));
+        UpdateCards();
+    }
+
+    public void Unlock(AchievementInfo achievement)
+    {
+        if (_earned.Add(achievement.Code))
+            UpdateCards();
+    }
+
+    private void AddCard(string code, string title, string description, string? unavailable = null)
+    {
+        var status = new TextBlock { FontSize = 21, FontWeight = FontWeight.SemiBold };
+        var details = new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = title, FontSize = 32, FontWeight = FontWeight.Bold,
+                    Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = description, FontSize = 25, Foreground = DescriptionBrush,
+                    TextWrapping = TextWrapping.Wrap },
+            },
+        };
+        var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 18 };
+        Grid.SetRow(status, 1);
+        layout.Children.Add(details);
+        layout.Children.Add(status);
+
+        var frame = new Border
+        {
+            Margin = new Thickness(10),
+            Padding = new Thickness(24),
+            MinHeight = 208,
+            BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(10),
+            Background = CardBrush,
+            Child = layout,
+        };
+        _cards.Add(code, (frame, status, unavailable));
+        Cards.Children.Add(frame);
+    }
+
+    private void UpdateCards()
+    {
+        var earnedCount = 0;
+        foreach (var (code, (frame, status, unavailable)) in _cards)
+        {
+            var earned = _earned.Contains(code);
+            if (earned)
+                earnedCount++;
+            status.Text = earned ? "Получено" : unavailable ?? (_profileLoaded ? "Не получено" : null);
+            status.Foreground = earned ? EarnedBrush : DescriptionBrush;
+            frame.BorderBrush = earned ? EarnedBrush : FrameBrush;
+        }
+
+        Progress.IsVisible = _profileLoaded;
+        EarnedCount.Text = $"Получено {earnedCount} из {_cards.Count}";
+    }
+}

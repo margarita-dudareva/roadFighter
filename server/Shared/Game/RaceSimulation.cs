@@ -13,6 +13,8 @@ public sealed class RaceParticipant
     private readonly Queue<(int Seq, RaceInput Input)> _inputs = new();
     private int _lastReceivedSeq;
     private RaceInput _lastInput;
+    private bool _hitThisTick;
+    private int _cleanDrivingTicks;
 
     internal RaceParticipant(long id, string login, Racer racer, BotDriver? bot)
     {
@@ -20,6 +22,8 @@ public sealed class RaceParticipant
         Login = login;
         Racer = racer;
         Bot = bot;
+        if (bot is null)
+            racer.Collision += _ => _hitThisTick = true;
     }
 
     /// <summary>Id пользователя; у ботов — отрицательный.</summary>
@@ -28,6 +32,7 @@ public sealed class RaceParticipant
     public Racer Racer { get; }
     public BotDriver? Bot { get; }
     public bool IsBot => Bot is not null;
+    public int LongestCleanDrivingTicks { get; private set; }
     /// <summary>Номер последнего применённого ввода — клиент сверяет по нему своё предсказание.</summary>
     public int LastProcessedSeq { get; private set; }
     /// <summary>Игрок вышел из комнаты во время заезда — его машина больше не управляется.</summary>
@@ -49,7 +54,27 @@ public sealed class RaceParticipant
             _inputs.Dequeue();
     }
 
-    internal RaceInput NextInput(float time)
+    internal void Step(float time)
+    {
+        var trackCleanDriving = !IsBot && !Left && !Racer.Finished;
+        var previousDistance = Racer.Distance;
+        _hitThisTick = false;
+        Racer.Step(NextInput(time), time);
+
+        if (!trackCleanDriving)
+            return;
+
+        if (_hitThisTick || Racer.SkidTime > 0 || Racer.SpinTime > 0 || Racer.Distance <= previousDistance)
+        {
+            _cleanDrivingTicks = 0;
+            return;
+        }
+
+        _cleanDrivingTicks++;
+        LongestCleanDrivingTicks = Math.Max(LongestCleanDrivingTicks, _cleanDrivingTicks);
+    }
+
+    private RaceInput NextInput(float time)
     {
         if (Bot is not null)
             return Bot.Decide(Racer, time);
@@ -108,7 +133,7 @@ public sealed class RaceSimulation
     {
         var time = Time;
         foreach (var participant in _participants)
-            participant.Racer.Step(participant.NextInput(time), time);
+            participant.Step(time);
         Tick++;
     }
 }
