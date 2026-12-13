@@ -261,6 +261,9 @@ internal sealed class GameSession : IAsyncDisposable
                 return new OperationError(ErrorCode.NotEnoughPlayers, $"Нужно минимум {ProtocolConstants.MinPlayersPerRoom} игрока.");
             }
 
+            if (Track == Track.Countryside && _players.Count > ProtocolConstants.MinPlayersPerRoom)
+                return new OperationError(ErrorCode.InvalidRoomSettings, "Погоня рассчитана на две машины.");
+
             _seed = Random.Shared.Next(); // у каждого заезда своя расстановка машин и грязи
             SetStatusLocked(RoomStatus.Countdown);
             BroadcastLocked(new GameCountdownMessage(Id, (int)Math.Ceiling(_options.CountdownDuration.TotalSeconds)));
@@ -354,7 +357,7 @@ internal sealed class GameSession : IAsyncDisposable
                 case RoomStatus.Racing when _race is not null:
                     _race.Step();
                     BroadcastLocked(BuildSnapshotLocked(), includeSpectators: true);
-                    if (!_race.AllPlayersDone && _race.Time < _options.RaceTimeLimit.TotalSeconds)
+                    if (!_race.IsOver && (_race.Chase is not null || _race.Time < _options.RaceTimeLimit.TotalSeconds))
                     {
                         return null;
                     }
@@ -393,7 +396,7 @@ internal sealed class GameSession : IAsyncDisposable
         SetStatusLocked(RoomStatus.Racing);
         _raceStarted = new RaceStartedMessage(
             Id,
-            (int)_options.RaceTimeLimit.TotalSeconds,
+            layout.HasWolfChase ? 0 : (int)_options.RaceTimeLimit.TotalSeconds,
             _seed,
             Track,
             layout.TrackPieces,
@@ -409,8 +412,9 @@ internal sealed class GameSession : IAsyncDisposable
 
     private RaceSnapshotMessage BuildSnapshotLocked() =>
         new(Id, _race!.Tick, _race.Participants
+            .Where(p => _race.Chase is null || !p.Left)
             .Select(p => new RacerSnapshotEntry(p.Id, p.LastProcessedSeq, p.Racer.Capture()))
-            .ToList());
+            .ToList(), _race.Chase);
 
     private async Task CompleteRaceAsync(List<RaceStanding> standings, CancellationToken cancellationToken)
     {
@@ -436,7 +440,11 @@ internal sealed class GameSession : IAsyncDisposable
             BroadcastStateLocked();
         }
 
-        if (standings.Count > 0)
+        if (Track == Track.Countryside)
+        {
+            _logger.LogInformation("Комната #{Room}: погоня завершена.", Id);
+        }
+        else if (standings.Count > 0)
         {
             _logger.LogInformation("Комната #{Room}: гонка завершена, победитель — {Winner}.", Id, standings[0].Login);
         }
@@ -466,8 +474,8 @@ internal sealed class GameSession : IAsyncDisposable
         foreach (var p in participants.Where(p => p.Racer.Finished).OrderBy(p => p.Racer.RaceTime))
         {
             var timeMs = Math.Max(1, (int)Math.Round(p.Racer.RaceTime * 1000));
-            standings.Add(new RaceStanding(p.Id, p.Login, standings.Count + 1, p.Racer.Score, Finished: true, timeMs,
-                DrivingStats(p)));
+            standings.Add(new RaceStanding(p.Id, p.Login, _race.Chase is not null ? 1 : standings.Count + 1,
+                p.Racer.Score, Finished: true, timeMs, DrivingStats(p), Cooperative: _race.Chase is not null));
         }
 
         foreach (var p in participants.Where(p => !p.Racer.Finished).OrderByDescending(p => p.Racer.Distance))

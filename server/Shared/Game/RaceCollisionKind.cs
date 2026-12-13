@@ -6,4 +6,5 @@ public enum RaceCollisionKind
     Traffic,
     RoadObstacle,
     MovingObstacle,
+    Racer,
 }

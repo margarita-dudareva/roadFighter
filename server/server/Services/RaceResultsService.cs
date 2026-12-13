@@ -19,7 +19,7 @@ internal sealed class RaceResultsService(
         CancellationToken cancellationToken)
     {
         var players = standings.Count;
-        var botWon = standings.Any(s => s.Finished && s.Place == 1 && IsBot(s.UserId));
+        var botWon = standings.Any(s => s.Finished && !s.Cooperative && s.Place == 1 && IsBot(s.UserId));
         var results = standings
             .Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished,
                 CalculateCoins(s, players, botWon), s.RaceTimeMs))
@@ -53,7 +53,7 @@ internal sealed class RaceResultsService(
                 await achievements.UnlockAsync(standing.UserId, AchievementCodes.AllTracksFinished, cancellationToken);
 
             await achievements.UnlockAsync(standing.UserId, AchievementCodes.FirstRace, cancellationToken);
-            if (standing.Place == 1 && standings.Count > 1)
+            if (!standing.Cooperative && standing.Place == 1 && standings.Count > 1)
                 await achievements.UnlockAsync(standing.UserId, AchievementCodes.FirstWin, cancellationToken);
             if (standing.Score >= 1000)
                 await achievements.UnlockAsync(standing.UserId, AchievementCodes.Score1000, cancellationToken);
@@ -69,7 +69,7 @@ internal sealed class RaceResultsService(
             return 0;
         }
 
-        var winBonus = standing.Place == 1 && players > 1 ? options.Value.WinBonusCoins : 0;
+        var winBonus = !standing.Cooperative && standing.Place == 1 && players > 1 ? options.Value.WinBonusCoins : 0;
         return (standing.Score / options.Value.ScorePerCoin) + winBonus;
     }
 }

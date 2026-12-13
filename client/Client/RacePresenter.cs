@@ -129,7 +129,7 @@ public sealed class RacePresenter
 
             case RaceResultsMessage results when results.RoomId == _gameRoomId:
                 if (_game.IsVisible)
-                    _game.ShowResults(results.Results.Select(FormatResult).ToList());
+                    _game.ShowResults(results.Results.Select(result => FormatResult(result, _game.IsWolfChase)).ToList());
                 break;
 
             case RoomLeftMessage left when _game.IsVisible && left.RoomId == _gameRoomId && _watchRoomId == 0:
@@ -165,8 +165,8 @@ public sealed class RacePresenter
         _game.ShowCountdown(seconds, _server.Session?.Login ?? "Вы", opponent?.Login ?? "Соперник", _roomTrack);
     }
 
-    private static string FormatResult(RaceResultEntry r) =>
-        $"{r.Place}. {r.Login}   {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "не доехал")}   +{r.CoinsEarned} монет";
+    private static string FormatResult(RaceResultEntry r, bool cooperative) =>
+        $"{(cooperative ? "" : $"{r.Place}. ")}{r.Login}   {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "не доехал")}   +{r.CoinsEarned} монет";
 
     private async void Send(IMessage message)
     {

@@ -123,10 +123,10 @@ public sealed class RemoteRacer : IRacerView
     private float _targetX;
     private RacerState? _state;
 
-    public RemoteRacer(RaceWorld world)
+    public RemoteRacer(RaceWorld world, float? startingX = null)
     {
         Distance = _targetDistance = RaceRules.StartDistance;
-        CarX = _targetX = world.Layout.PlayerStartX;
+        CarX = _targetX = startingX ?? world.Layout.PlayerStartX;
         StartX = world.Obstacles.Select(o => (float)o.Placement.StartX).ToArray();
     }
 
@@ -139,9 +139,9 @@ public sealed class RemoteRacer : IRacerView
     public float ObstacleX(int index) =>
         _state is { } s && index < s.ObstacleX.Length ? s.ObstacleX[index] : StartX[index];
 
-    public void Apply(RacerState state)
+    public void Apply(RacerState state, bool snap = false)
     {
-        if (_state is null || Math.Abs(state.Distance - Distance) > SnapDistance)
+        if (snap || _state is null || Math.Abs(state.Distance - Distance) > SnapDistance)
         {
             Distance = state.Distance;
             CarX = state.CarX;

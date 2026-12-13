@@ -28,7 +28,7 @@ public sealed class TrackConfig
     public string TextureFor(int piece)
     {
         if (piece == 0) return Appearance.StartTexture;
-        if (piece == TrackPieces - 1) return Appearance.FinishTexture;
+        if (!Layout.HasWolfChase && piece == TrackPieces - 1) return Appearance.FinishTexture;
         return TrackTexture;
     }
 }

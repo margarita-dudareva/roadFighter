@@ -40,6 +40,7 @@ public sealed class GameView : Control
     private static readonly IBrush ShadeBrush = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0));
     private static readonly IBrush ChatBrush = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
     private static readonly IBrush ProgressTrackBrush = new SolidColorBrush(Color.FromArgb(76, 255, 255, 255));
+    private static readonly IBrush ChaseSidebarBrush = new SolidColorBrush(Color.Parse("#201828"));
 
     private readonly HashSet<Key> _pressed = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -54,10 +55,18 @@ public sealed class GameView : Control
     private PredictedRacer? _offlineSecond;
     private RemoteRacer? _opponent;
     private (RaceParticipantInfo Participant, RemoteRacer View)[] _observedRacers = [];
+    private WolfChaseCourse? _chaseCourse;
+    private WolfChaseState? _chaseState;
+    private bool _hasChaseSnapshot;
+    private float _renderedWolfX;
+    private float _renderedWolfDistance;
+    private Bitmap? _wolfSprite;
+    private RaceSimulation? _offlineChase;
     private long _myUserId;
     private long _opponentId;
     private Phase _phase;
     private Track _offlineTrack;
+    private bool _offlineSolo;
     private double _countdownEnd;
     private double _raceStart;
     private int _tick;
@@ -92,6 +101,7 @@ public sealed class GameView : Control
 
     /// <summary>Идёт отсчёт или заезд — уйти с поля нельзя.</summary>
     public bool IsRaceInProgress => _phase is Phase.Countdown or Phase.Racing;
+    public bool IsWolfChase => _config?.Layout.HasWolfChase == true;
     public byte EquippedSkin { get; set; } = CarSkins.Starter;
 
     private double Now => _clock.Elapsed.TotalSeconds;
@@ -106,6 +116,8 @@ public sealed class GameView : Control
         _opponentName = opponentName;
         _opponentLeft = false;
         NewRace(TrackProfiles.Create(track, seed: 12345));
+        if (IsWolfChase)
+            SetupRemoteRacers([new(1, myName, false, 0, 0, 0, EquippedSkin), new(2, opponentName, false, 0, 0, 0)]);
         _countdownEnd = Now + seconds;
         _phase = Phase.Countdown;
         Begin();
@@ -126,6 +138,8 @@ public sealed class GameView : Control
 
         NewRace(TrackProfiles.Create(started.Track, started.Seed, started.TrackPieces),
             me?.Stats ?? CarStats.Base, me?.SkinNumber, opponent?.SkinNumber ?? CarSkins.Starter);
+        if (IsWolfChase)
+            SetupRemoteRacers(started.Participants);
         _raceStart = Now;
         _phase = Phase.Racing;
         Begin();
@@ -138,12 +152,7 @@ public sealed class GameView : Control
         {
             _tick = snapshot.Tick;
             _accumulator = 0;
-            foreach (var racer in snapshot.Racers)
-            {
-                foreach (var (participant, view) in _observedRacers)
-                    if (participant.UserId == racer.UserId)
-                        view.Apply(racer.State);
-            }
+            ApplyRemoteSnapshot(snapshot);
             return;
         }
 
@@ -153,6 +162,12 @@ public sealed class GameView : Control
         // клиент должен идти чуть впереди сервера: отстал — догоняем
         if (_tick < snapshot.Tick)
             _tick = snapshot.Tick;
+        if (IsWolfChase)
+        {
+            ApplyRemoteSnapshot(snapshot);
+            if (_phase == Phase.Results)
+                return;
+        }
 
         foreach (var racer in snapshot.Racers)
         {
@@ -166,18 +181,45 @@ public sealed class GameView : Control
 
     public void StartWatching(RaceStartedMessage started)
     {
+        _myUserId = 0;
         LoadTrack(TrackProfiles.Create(started.Track, started.Seed, started.TrackPieces));
         _me = null;
         _opponent = null;
         _offlineSecond = null;
         _chat.Clear();
-        _observedRacers = started.Participants.Select(participant =>
-        {
-            _traffic!.PrepareSkin(participant.SkinNumber);
-            return (participant, new RemoteRacer(_world!));
-        }).ToArray();
+        SetupRemoteRacers(started.Participants);
         _phase = Phase.Watching;
         Begin();
+    }
+
+    private void ApplyRemoteSnapshot(RaceSnapshotMessage snapshot)
+    {
+        _chaseState = snapshot.Chase;
+        var caught = snapshot.Chase?.Caught == true;
+        if (snapshot.Chase is { } wolf && (!_hasChaseSnapshot || caught))
+        {
+            _renderedWolfX = wolf.X;
+            _renderedWolfDistance = wolf.Distance;
+            _hasChaseSnapshot = true;
+        }
+        if (snapshot.Chase is not null && snapshot.Racers.Count < _observedRacers.Length)
+            _observedRacers = _observedRacers.Where(entry => snapshot.Racers.Any(r => r.UserId == entry.Participant.UserId)).ToArray();
+        foreach (var racer in snapshot.Racers)
+            foreach (var (participant, view) in _observedRacers)
+                if (participant.UserId == racer.UserId)
+                    view.Apply(racer.State, snap: caught);
+        if (caught)
+            ShowResults([]);
+    }
+
+    private void SetupRemoteRacers(IReadOnlyList<RaceParticipantInfo> participants)
+    {
+        _observedRacers = participants.Select((participant, index) =>
+        {
+            _traffic!.PrepareSkin(participant.SkinNumber);
+            float? startX = IsWolfChase ? _config!.Layout.Lanes[index].X : null;
+            return (participant, new RemoteRacer(_world!, startX));
+        }).ToArray();
     }
 
     public void SetOpponentLeft() => _opponentLeft = true;
@@ -194,11 +236,26 @@ public sealed class GameView : Control
     public void StartOffline(Track track = Track.Suburbs, bool solo = false)
     {
         _offlineTrack = track;
+        _offlineSolo = solo;
         _myName = solo ? "Тренировка" : "Игрок 1 (стрелки)";
         _opponentName = "Игрок 2 (WASD)";
         _opponentLeft = false;
         NewRace(TrackProfiles.Create(track, Environment.TickCount));
-        if (!solo)
+        if (IsWolfChase)
+        {
+            _offlineChase = new RaceSimulation(_world!.Layout, _world.Seed);
+            _offlineChase.AddPlayer(1, _myName, CarStats.Base);
+            if (solo)
+                _offlineChase.AddBot(2, "Бот", CarStats.Base);
+            else
+                _offlineChase.AddPlayer(2, _opponentName, CarStats.Base);
+            _myUserId = 1;
+            SetupRemoteRacers(_offlineChase.Participants
+                .Select(p => new RaceParticipantInfo(p.Id, p.Login, p.IsBot, 0, 0, 0, p.Id == 1 ? EquippedSkin : CarSkins.Starter))
+                .ToArray());
+            _chaseState = _offlineChase.Chase;
+        }
+        else if (!solo)
             _offlineSecond = new PredictedRacer(_world!, CarStats.Base);
         _raceStart = Now;
         _phase = Phase.Offline;
@@ -210,6 +267,7 @@ public sealed class GameView : Control
         _phase = Phase.Idle;
         _results = [];
         _observedRacers = [];
+        _offlineChase = null;
         _chat.Clear();
     }
 
@@ -243,6 +301,9 @@ public sealed class GameView : Control
             _traffic = new TrafficRenderer(config);
             _obstacleRenderer = new ObstacleRenderer(config);
             _decor = new DecorRenderer(config);
+            _wolfSprite = config.Appearance.WolfTexture is { } wolf
+                ? SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{wolf}", WolfChaseCourse.WolfSize)
+                : null;
         }
         else
         {
@@ -252,6 +313,12 @@ public sealed class GameView : Control
 
         _config = config;
         _world = new RaceWorld(config.Layout, config.Seed);
+        _chaseCourse = config.Layout.HasWolfChase ? new WolfChaseCourse(config.Layout, config.Seed) : null;
+        _chaseState = _chaseCourse?.InitialState;
+        _hasChaseSnapshot = false;
+        _renderedWolfX = _chaseState?.X ?? 0;
+        _renderedWolfDistance = _chaseState?.Distance ?? 0;
+        _offlineChase = null;
         _observedRacers = [];
         _tick = 0;
         _serverTick = 0;
@@ -291,18 +358,29 @@ public sealed class GameView : Control
                 if (_phase == Phase.Racing && _tick - _serverTick > MaxTicksAhead && _serverTick > 0)
                     continue; // слишком убежали вперёд сервера — ждём его
                 SimulateTick();
+                if (_phase == Phase.Results)
+                    break;
             }
 
             var alpha = (float)(_accumulator / RaceRules.TickSeconds);
             _me?.SetFrameAlpha(alpha);
             _offlineSecond?.SetFrameAlpha(alpha);
             _opponent?.Update((float)dt);
+            foreach (var (_, view) in _observedRacers)
+                view.Update((float)dt);
         }
         else if (_phase == Phase.Watching)
         {
             _accumulator = Math.Min(_accumulator + dt, RaceRules.TickSeconds);
             foreach (var (_, view) in _observedRacers)
                 view.Update((float)dt);
+        }
+
+        if (_phase is Phase.Racing or Phase.Offline or Phase.Watching && _chaseState is { } wolf)
+        {
+            var alpha = 1 - MathF.Exp(-12 * (float)dt);
+            _renderedWolfX += (wolf.X - _renderedWolfX) * alpha;
+            _renderedWolfDistance += (wolf.Distance - _renderedWolfDistance) * alpha;
         }
 
         InvalidateVisual();
@@ -317,6 +395,18 @@ public sealed class GameView : Control
             _me!.Step(ReadSoloInput(), time);
             var (firstSeq, inputs) = _me.RecentInputs(InputsPerPacket);
             InputsReady?.Invoke(firstSeq, inputs);
+        }
+        else if (_offlineChase is { } chase)
+        {
+            var input = _offlineSolo ? ReadSoloInput() : ReadInput(Key.Up, Key.Down, Key.Left, Key.Right);
+            chase.Participants[0].AddInputs(_tick + 1, [input.Pack()]);
+            if (!_offlineSolo)
+                chase.Participants[1].AddInputs(_tick + 1, [ReadInput(Key.W, Key.S, Key.A, Key.D).Pack()]);
+            chase.Step();
+            ApplyRemoteSnapshot(new RaceSnapshotMessage(0, chase.Tick, chase.Participants
+                .Select(p => new RacerSnapshotEntry(p.Id, p.LastProcessedSeq, p.Racer.Capture())).ToArray(), chase.Chase));
+            if (chase.IsOver)
+                ShowResults([Tracks.FormatTime((int)Math.Round(chase.Time * 1000))]);
         }
         else
         {
@@ -348,7 +438,7 @@ public sealed class GameView : Control
         switch (e.Key)
         {
             case Key.R when _phase == Phase.Offline:
-                StartOffline(_offlineTrack, solo: _offlineSecond is null);
+                StartOffline(_offlineTrack, solo: _offlineSolo);
                 break;
             case Key.Enter when _phase == Phase.Results:
             case Key.Escape when _phase is Phase.Results or Phase.Offline or Phase.Watching:
@@ -368,6 +458,11 @@ public sealed class GameView : Control
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Brushes.Black, new Rect(Bounds.Size));
+        if (IsWolfChase && _observedRacers.Length > 0)
+        {
+            DrawWolfChase(context);
+            return;
+        }
         if (_observedRacers.Length > 0)
         {
             DrawObservedRace(context);
@@ -439,6 +534,68 @@ public sealed class GameView : Control
         }
     }
 
+    /// <summary>Общая камера и шкала волка для сельской погони.</summary>
+    private void DrawWolfChase(DrawingContext context)
+    {
+        const int roadX = (TrackConfig.ScreenWidth - TrackConfig.PieceWidth) / 2;
+        var scale = Math.Min(Bounds.Width / TrackConfig.ScreenWidth, Bounds.Height / TrackConfig.ScreenHeight);
+        var x = (Bounds.Width - TrackConfig.ScreenWidth * scale) / 2;
+        var y = (Bounds.Height - TrackConfig.ScreenHeight * scale) / 2;
+        using var field = context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x, y));
+        using var screen = context.PushClip(new Rect(0, 0, TrackConfig.ScreenWidth, TrackConfig.ScreenHeight));
+
+        var rear = _observedRacers.Min(entry => entry.View.Distance);
+        var camera = Math.Max(0, Math.Min(rear - 23, _renderedWolfDistance + 35));
+        context.FillRectangle(ChaseSidebarBrush, new Rect(0, 0, TrackConfig.ScreenWidth, TrackConfig.ScreenHeight));
+        using (context.PushClip(new Rect(roadX, 0, TrackConfig.PieceWidth, TrackConfig.ScreenHeight)))
+        {
+            _track!.Draw(context, roadX, camera);
+            _decor!.Draw(context, roadX, camera, WorldTime);
+            _obstacleRenderer!.DrawChase(context, roadX, camera, _chaseCourse!, _chaseState?.FrontDistance ?? 0);
+
+            if (_wolfSprite is { } sprite)
+            {
+                var wolfY = TrackConfig.CarScreenY - Math.Round(_renderedWolfDistance - camera);
+                context.DrawImage(sprite, new Rect(roadX + _renderedWolfX - sprite.PixelSize.Width / 2.0, wolfY,
+                    sprite.PixelSize.Width, sprite.PixelSize.Height));
+            }
+
+            foreach (var (participant, view) in _observedRacers)
+                _traffic!.DrawPlayer(context, roadX, view.CarX, view.Flags, Now, participant.SkinNumber, view.Distance - camera);
+        }
+
+        var layout = _config!.Layout;
+        for (var index = 0; index < _observedRacers.Length; index++)
+        {
+            var (participant, view) = _observedRacers[index];
+            using var row = context.PushTransform(Matrix.CreateTranslation(24, index * 75));
+            DrawRaceHud(context, 0, view, participant.Login, layout);
+        }
+
+        var hits = _chaseState?.Hits ?? 0;
+        var right = TrackConfig.ScreenWidth - roadX + 30;
+        context.FillRectangle(ShadeBrush, new Rect(right, 6, 116, 72), 4);
+        DrawText(context, "Волк", right + 8, 11, 14, Brushes.White);
+        DrawText(context, $"Столкновения {hits}/{layout.WolfHitsToFinish}", right + 8, 35, 10, Brushes.White);
+        DrawProgressBar(context, new Rect(right + 8, 58, 100, 5), (float)hits / layout.WolfHitsToFinish);
+        if (_phase == Phase.Countdown || hits == 0)
+        {
+            var hint = Format("Сверни перед препятствием. Касание волка завершает погоню.", 10, Brushes.LightGray);
+            hint.MaxTextWidth = 110;
+            context.DrawText(hint, new Point(right + 4, 90));
+        }
+
+        DrawBanner(context);
+        if (_phase == Phase.Watching)
+            DrawText(context, "Наблюдение · Esc — выйти", TrackConfig.ScreenWidth / 2f, 340, 11, Brushes.White, centered: true);
+        else if (_opponentLeft && _phase != Phase.Results)
+            DrawText(context, "Напарник вышел", 30, 85, 11, Brushes.White);
+        DrawChat(context);
+        if (_phase == Phase.Results)
+            DrawResults(context, title: _chaseState?.Caught == true ? "Волк догнал машину" : "Волк остановлен",
+                exitHint: _myUserId == 0 ? "Enter — к списку игр" : "Enter — в лобби");
+    }
+
     /// <summary>Рисует дорогу, препятствия, машины и данные заезда.</summary>
     private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time, byte skin)
     {
@@ -478,15 +635,22 @@ public sealed class GameView : Control
         DrawText(context, $"{speed:F0} км/ч", x, top + 21, 14, Brushes.White);
 
         var finished = racer.Flags.HasFlag(RacerFlags.Finished);
-        var progress = finished ? 1f : Math.Clamp(
-            (racer.Distance - RaceRules.StartDistance) / (layout.FinishDistance - RaceRules.StartDistance), 0f, 1f);
-        var bar = new Rect(x, top + 43, barWidth, 5);
+        if (!layout.HasWolfChase)
+        {
+            var progress = finished ? 1f : Math.Clamp(
+                (racer.Distance - RaceRules.StartDistance) / (layout.FinishDistance - RaceRules.StartDistance), 0f, 1f);
+            DrawProgressBar(context, new Rect(x, top + 43, barWidth, 5), progress);
+        }
+
+        var time = Tracks.FormatTime((int)Math.Round(racer.RaceTime * 1000));
+        DrawText(context, $"{(finished ? "Финиш" : "Время")} {time}", x, top + (layout.HasWolfChase ? 46 : 53), 11, Brushes.White);
+    }
+
+    private static void DrawProgressBar(DrawingContext context, Rect bar, float progress)
+    {
         context.FillRectangle(ProgressTrackBrush, bar, 2);
         if (progress > 0)
             context.FillRectangle(Brushes.Gold, bar.WithWidth(bar.Width * progress), 2);
-
-        var time = Tracks.FormatTime((int)Math.Round(racer.RaceTime * 1000));
-        DrawText(context, $"{(finished ? "Финиш" : "Время")} {time}", x, top + 53, 11, Brushes.White);
     }
 
     /// <summary>Отсчёт «3, 2, 1» до старта и «СТАРТ!» в первую секунду заезда.</summary>
@@ -517,7 +681,7 @@ public sealed class GameView : Control
     }
 
     private void DrawResults(DrawingContext context, int screenWidth = TrackConfig.ScreenWidth,
-        int screenHeight = TrackConfig.ScreenHeight, string exitHint = "Enter — в лобби")
+        int screenHeight = TrackConfig.ScreenHeight, string exitHint = "Enter — в лобби", string title = "Итоги заезда")
     {
         const double width = 300, lineHeight = 18;
         var height = 50 + _results.Count * lineHeight;
@@ -525,7 +689,7 @@ public sealed class GameView : Control
         var top = (screenHeight - height) / 2;
         context.FillRectangle(ShadeBrush, new Rect(left, top, width, height));
 
-        DrawText(context, "Итоги заезда", screenWidth / 2.0, top + 6, 16, Brushes.Gold, centered: true);
+        DrawText(context, title, screenWidth / 2.0, top + 6, 16, Brushes.Gold, centered: true);
         for (var i = 0; i < _results.Count; i++)
             DrawText(context, _results[i], left + 14, top + 30 + i * lineHeight, 12, Brushes.White);
         DrawText(context, exitHint, screenWidth / 2.0, top + height - 18, 10, Brushes.LightGray, centered: true);

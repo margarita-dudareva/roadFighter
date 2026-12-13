@@ -165,7 +165,7 @@ public class LobbyAndGamesTests
             await alice.WaitForAsync<AchievementUnlockedMessage>(message => message.Achievement.Code == AchievementCodes.Score1000);
             await alice.SendAsync(new GetProfileMessage(alice.Token));
             var profile = await alice.WaitForAsync<ProfileMessage>();
-            Assert.Equal(500 + results[0].CoinsEarned, profile.Coins);
+            Assert.Equal(500 + results[0].CoinsEarned + profile.Achievements.Count * AchievementCodes.RewardCoins, profile.Coins);
             Assert.Equal((results[0].Score, 1, 1), (profile.BestScore, profile.RacesPlayed, profile.Wins));
             var unlocked = profile.Achievements.Select(a => a.Code).ToHashSet();
             Assert.Subset(unlocked, new HashSet<string> { AchievementCodes.FirstRace, AchievementCodes.FirstWin, AchievementCodes.Score1000 });

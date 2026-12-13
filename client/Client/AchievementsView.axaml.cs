@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -12,6 +13,7 @@ public sealed partial class AchievementsView : UserControl
     private static readonly IBrush CardBrush = new SolidColorBrush(Color.Parse("#ED201428"));
     private static readonly IBrush DescriptionBrush = new SolidColorBrush(Color.Parse("#E5D9EC"));
     private static readonly IBrush EarnedBrush = new SolidColorBrush(Color.Parse("#FFD695"));
+    private static readonly string RewardText = $"+{AchievementCodes.RewardCoins.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"))} монет";
     private readonly HashSet<string> _earned = [];
     private readonly Dictionary<string, (Border Frame, TextBlock Status, string? Unavailable)> _cards = [];
     private bool _profileLoaded;
@@ -58,7 +60,7 @@ public sealed partial class AchievementsView : UserControl
 
     private void AddCard(string code, string title, string description, string? unavailable = null)
     {
-        var status = new TextBlock { FontSize = 21, FontWeight = FontWeight.SemiBold };
+        var status = new TextBlock { FontSize = 21, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         var details = new StackPanel
         {
             Spacing = 8,
@@ -70,10 +72,16 @@ public sealed partial class AchievementsView : UserControl
                     TextWrapping = TextWrapping.Wrap },
             },
         };
+        var reward = new TextBlock { Text = RewardText, FontSize = 21, FontWeight = FontWeight.SemiBold, Foreground = EarnedBrush };
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 10 };
+        Grid.SetColumn(reward, 1);
+        footer.Children.Add(status);
+        footer.Children.Add(reward);
+
         var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 18 };
-        Grid.SetRow(status, 1);
+        Grid.SetRow(footer, 1);
         layout.Children.Add(details);
-        layout.Children.Add(status);
+        layout.Children.Add(footer);
 
         var frame = new Border
         {

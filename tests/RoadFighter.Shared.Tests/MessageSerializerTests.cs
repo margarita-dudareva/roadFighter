@@ -96,6 +96,7 @@ public class MessageSerializerTests
                 [121f, 226f], [true, false])),
             new RacerSnapshotEntry(-1, 0, new RacerState(0, 0, 177, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, Finished: true, [], [])),
         ]),
+        new RaceSnapshotMessage(9, 300, [], new WolfChaseState(160, 3200, 3320, 12, Caught: true)),
         new GetTrackTopMessage(Token, Track.Suburbs, 10),
         new TrackTopMessage(Track.Suburbs, [new TrackTopEntry(1, 2, "bob", 31_250, 5), new TrackTopEntry(2, 1, "alice", 33_010, 6)]),
     ];

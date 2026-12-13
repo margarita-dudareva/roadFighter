@@ -166,11 +166,12 @@ internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
             """
             SELECT COALESCE(MAX(score), 0),
                    COUNT(*),
-                   COUNT(*) FILTER (WHERE place = 1 AND players > 1)
+                   COUNT(*) FILTER (WHERE place = 1 AND players > 1 AND track <> @cooperative_track)
             FROM scores
             WHERE user_id = @id
             """);
         command.Parameters.AddWithValue("id", userId);
+        command.Parameters.AddWithValue("cooperative_track", (short)Track.Countryside);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);

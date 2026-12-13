@@ -80,7 +80,8 @@ public sealed class TrafficRenderer
     /// Машина игрока на своей половине. Пока её крутит после удара — вращается, на грязи — виляет,
     /// пока неуязвима — мигает. <paramref name="clock"/> — секунды для анимации.
     /// </summary>
-    public void DrawPlayer(DrawingContext context, int offsetX, float carX, RacerFlags flags, double clock, byte skin)
+    public void DrawPlayer(DrawingContext context, int offsetX, float carX, RacerFlags flags, double clock, byte skin,
+        float distanceFromCamera = 0)
     {
         if (flags.HasFlag(RacerFlags.Blinking) && (int)(clock * 12) % 2 == 1)
             return;
@@ -89,7 +90,8 @@ public sealed class TrafficRenderer
         var width = sprite.PixelSize.Width;
         var height = sprite.PixelSize.Height;
         var centerX = offsetX + carX;
-        var centerY = TrackConfig.CarScreenY + height / 2.0;
+        var top = TrackConfig.CarScreenY - MathF.Round(distanceFromCamera);
+        var centerY = top + height / 2.0;
 
         var angle = flags.HasFlag(RacerFlags.Spinning) ? clock * 4 * Math.PI // два оборота в секунду
             : flags.HasFlag(RacerFlags.Skidding) ? Math.Sin(clock * 14) * 0.35
@@ -98,7 +100,7 @@ public sealed class TrafficRenderer
         using (context.PushTransform(
                    Matrix.CreateTranslation(-centerX, -centerY) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(centerX, centerY)))
         {
-            context.DrawImage(sprite, new Rect((int)Math.Round(centerX - width / 2.0), TrackConfig.CarScreenY, width, height));
+            context.DrawImage(sprite, new Rect((int)Math.Round(centerX - width / 2.0), top, width, height));
         }
     }
 

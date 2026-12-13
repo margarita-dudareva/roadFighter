@@ -119,7 +119,7 @@ public sealed record RacerSnapshotEntry(long UserId, int LastInputSeq, RacerStat
 }
 
 /// <summary>S→C. Снапшот заезда после тика <paramref name="Tick"/>: состояние всех машин (сервер — источник истины).</summary>
-public sealed record RaceSnapshotMessage(int RoomId, int Tick, IReadOnlyList<RacerSnapshotEntry> Racers) : IMessage
+public sealed record RaceSnapshotMessage(int RoomId, int Tick, IReadOnlyList<RacerSnapshotEntry> Racers, WolfChaseState? Chase = null) : IMessage
 {
     public PacketType Type => PacketType.RaceSnapshot;
 
@@ -128,10 +128,27 @@ public sealed record RaceSnapshotMessage(int RoomId, int Tick, IReadOnlyList<Rac
         writer.WriteInt32(RoomId);
         writer.WriteInt32(Tick);
         writer.WriteList(Racers, static (w, item) => item.Write(w));
+        writer.WriteBool(Chase.HasValue);
+        if (Chase is { } chase)
+        {
+            writer.WriteSingle(chase.X);
+            writer.WriteSingle(chase.Distance);
+            writer.WriteSingle(chase.FrontDistance);
+            writer.WriteInt32(chase.Hits);
+            writer.WriteBool(chase.Caught);
+        }
     }
 
-    public static RaceSnapshotMessage Read(ref PayloadReader reader) =>
-        new(reader.ReadInt32(), reader.ReadInt32(), reader.ReadList(RacerSnapshotEntry.Read));
+    public static RaceSnapshotMessage Read(ref PayloadReader reader)
+    {
+        var roomId = reader.ReadInt32();
+        var tick = reader.ReadInt32();
+        var racers = reader.ReadList(RacerSnapshotEntry.Read);
+        WolfChaseState? chase = reader.ReadBool()
+            ? new WolfChaseState(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadInt32(), reader.ReadBool())
+            : null;
+        return new RaceSnapshotMessage(roomId, tick, racers, chase);
+    }
 }
 
 /// <summary>S→C. Итоги гонки (результаты уже сохранены в БД, монеты начислены).</summary>

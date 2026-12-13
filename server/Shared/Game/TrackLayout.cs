@@ -45,6 +45,8 @@ public sealed class TrackLayout
     /// <summary>Размер лужи для трасс, на которых она появляется.</summary>
     public SpriteSize? MudSprite { get; init; } = Mud;
     public IReadOnlyList<ObstacleDefinition> Obstacles { get; init; } = [];
+    public int WolfHitsToFinish { get; init; }
+    public bool HasWolfChase => WolfHitsToFinish > 0;
 
     /// <summary>distance, при котором машина целиком (задний край) проехала финишную линию в последнем куске.</summary>
     public float FinishDistance =>

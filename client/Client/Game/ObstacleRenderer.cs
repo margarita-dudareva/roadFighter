@@ -61,6 +61,23 @@ internal sealed class ObstacleRenderer
         }
     }
 
+    public void DrawChase(DrawingContext context, int offsetX, float cameraDistance, WolfChaseCourse course, float frontDistance)
+    {
+        var last = course.LastIndex(cameraDistance + TrackConfig.ScreenHeight + 40);
+        for (var index = course.FirstIndex(cameraDistance); index <= last; index++)
+        {
+            var obstacle = course.GetObstacle(index);
+            var x = WolfChaseCourse.ObstacleX(obstacle, frontDistance);
+            if (obstacle.IsGone(x))
+                continue;
+
+            var bottom = MathF.Floor(TrackConfig.ScreenHeight + cameraDistance - obstacle.WorldY);
+            var mirror = obstacle.Placement.EndX is { } endX
+                && (endX < obstacle.Placement.StartX) != _crossingSpriteFacesLeft;
+            DrawSprite(context, _bitmaps[obstacle.Kind], offsetX + x, bottom, mirror);
+        }
+    }
+
     private static void DrawSprite(DrawingContext context, Bitmap bitmap, float centerX, float bottom,
         bool mirror = false, double rotation = 0)
     {

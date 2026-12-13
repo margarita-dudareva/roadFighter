@@ -15,6 +15,8 @@ public sealed class RaceParticipant
     private RaceInput _lastInput;
     private bool _hitThisTick;
     private int _cleanDrivingTicks;
+    private int _lastChaseObstacle = -1;
+    private bool _trackCleanDrivingThisTick;
 
     internal RaceParticipant(long id, string login, Racer racer, BotDriver? bot)
     {
@@ -37,6 +39,8 @@ public sealed class RaceParticipant
     public int LastProcessedSeq { get; private set; }
     /// <summary>Игрок вышел из комнаты во время заезда — его машина больше не управляется.</summary>
     public bool Left { get; set; }
+    internal float PreviousDistance { get; private set; }
+    internal float PreviousCarX { get; private set; }
 
     /// <summary>Вводы с номерами firstSeq, firstSeq+1, … Уже полученные отбрасываются.</summary>
     public void AddInputs(int firstSeq, IReadOnlyList<byte> inputs)
@@ -54,17 +58,23 @@ public sealed class RaceParticipant
             _inputs.Dequeue();
     }
 
-    internal void Step(float time)
+    internal void Step(float time, WolfChase? chase, float paceLimit)
     {
-        var trackCleanDriving = !IsBot && !Left && !Racer.Finished;
-        var previousDistance = Racer.Distance;
+        _trackCleanDrivingThisTick = !IsBot && !Left && !Racer.Finished;
+        PreviousDistance = Racer.Distance;
+        PreviousCarX = Racer.CarX;
         _hitThisTick = false;
-        Racer.Step(NextInput(time), time);
+        Racer.Step(NextInput(time, chase), time, paceLimit);
+        if (!Left && !Racer.Finished && chase is not null)
+            chase.HitObstacles(Racer, PreviousCarX, PreviousDistance, ref _lastChaseObstacle);
+    }
 
-        if (!trackCleanDriving)
+    internal void RecordCleanDriving()
+    {
+        if (!_trackCleanDrivingThisTick)
             return;
 
-        if (_hitThisTick || Racer.SkidTime > 0 || Racer.SpinTime > 0 || Racer.Distance <= previousDistance)
+        if (_hitThisTick || Racer.SkidTime > 0 || Racer.SpinTime > 0 || Racer.Distance <= PreviousDistance)
         {
             _cleanDrivingTicks = 0;
             return;
@@ -74,10 +84,10 @@ public sealed class RaceParticipant
         LongestCleanDrivingTicks = Math.Max(LongestCleanDrivingTicks, _cleanDrivingTicks);
     }
 
-    private RaceInput NextInput(float time)
+    private RaceInput NextInput(float time, WolfChase? chase)
     {
         if (Bot is not null)
-            return Bot.Decide(Racer, time);
+            return Racer.Finished ? RaceInput.None : chase?.BotInput(Racer) ?? Bot.Decide(Racer, time);
         if (Left)
             return RaceInput.None;
         if (_inputs.TryDequeue(out var next))
@@ -97,43 +107,88 @@ public sealed class RaceParticipant
 public sealed class RaceSimulation
 {
     private readonly List<RaceParticipant> _participants = new();
+    private readonly WolfChase? _chase;
 
     public RaceSimulation(TrackLayout layout, int seed)
     {
         World = new RaceWorld(layout, seed);
+        if (layout.HasWolfChase)
+            _chase = new WolfChase(layout, seed);
     }
 
     public RaceWorld World { get; }
     public IReadOnlyList<RaceParticipant> Participants => _participants;
+    public WolfChaseState? Chase => _chase?.State;
     /// <summary>Сколько тиков прошло с начала заезда.</summary>
     public int Tick { get; private set; }
     public float Time => Tick * RaceRules.TickSeconds;
 
     /// <summary>Все игроки, оставшиеся в комнате, финишировали.</summary>
     public bool AllPlayersDone => _participants.Where(p => !p.IsBot && !p.Left).All(p => p.Racer.Finished);
+    public bool IsOver => Chase?.Caught == true || AllPlayersDone;
 
     public RaceParticipant AddPlayer(long userId, string login, CarStats stats)
     {
-        var participant = new RaceParticipant(userId, login, new Racer(World, stats), bot: null);
+        var participant = new RaceParticipant(userId, login, NewRacer(stats), bot: null);
         _participants.Add(participant);
         return participant;
     }
 
     public RaceParticipant AddBot(long id, string login, CarStats stats)
     {
-        var participant = new RaceParticipant(id, login, new Racer(World, stats), new BotDriver());
+        var participant = new RaceParticipant(id, login, NewRacer(stats), new BotDriver());
         _participants.Add(participant);
         return participant;
     }
 
     public RaceParticipant? Find(long id) => _participants.Find(p => p.Id == id);
 
+    private Racer NewRacer(CarStats stats)
+    {
+        var racer = new Racer(World, stats);
+        if (_chase is not null)
+            racer.SetStartingX(World.Layout.Lanes[_participants.Count % World.Layout.Lanes.Count].X);
+        return racer;
+    }
+
     /// <summary>Один тик: каждый участник получает свой ввод и делает шаг физики.</summary>
     public void Step()
     {
+        if (Chase?.Caught == true)
+            return;
+
         var time = Time;
+        if (_chase is null || _chase.State.Hits >= World.Layout.WolfHitsToFinish)
+        {
+            foreach (var participant in _participants)
+                participant.Step(time, null, float.PositiveInfinity);
+        }
+        else
+        {
+            StepChase(_chase, time);
+        }
         foreach (var participant in _participants)
-            participant.Step(time);
+            participant.RecordCleanDriving();
         Tick++;
+    }
+
+    private void StepChase(WolfChase chase, float time)
+    {
+        var rear = _participants.Where(p => !p.Left).MinBy(p => p.Racer.Distance)?.Racer;
+        var rearDistance = rear?.Distance ?? 0;
+        var rearSpeed = rear?.Speed ?? 0;
+        foreach (var participant in _participants)
+            chase.Observe(participant);
+        foreach (var participant in _participants)
+        {
+            var paceLimit = WolfChase.PaceLimit(participant.Racer.Distance, rearDistance, rearSpeed);
+            participant.Step(time, chase, paceLimit);
+        }
+        chase.ResolveCarContact(_participants);
+        rear = _participants.Where(p => !p.Left).MinBy(p => p.Racer.Distance)?.Racer;
+        if (chase.Step(rear, _participants))
+            foreach (var participant in _participants)
+                if (!participant.Left)
+                    participant.Racer.Finish();
     }
 }

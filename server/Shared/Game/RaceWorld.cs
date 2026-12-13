@@ -12,7 +12,7 @@ public sealed class RaceWorld
         Seed = seed;
         Traffic = new TrafficSpawner(layout, seed);
         Mud = new MudSpawner(layout, seed);
-        Obstacles = ObstacleSpawner.Generate(layout, seed);
+        Obstacles = layout.HasWolfChase ? [] : ObstacleSpawner.Generate(layout, seed);
     }
 
     public TrackLayout Layout { get; }

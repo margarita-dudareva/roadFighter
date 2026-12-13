@@ -4,6 +4,61 @@ namespace RoadFighter.Shared.Game;
 
 internal sealed class CountrysideTrackProfile : TrackProfile
 {
+    private const int RoadLeft = 111;
+    private const int RoadRight = 209;
+    private const int LeftLane = 131;
+    private const int RightLane = 189;
+
     public override Track Id => Track.Countryside;
-    public override TrackAppearance Appearance => new() { Theme = "countryside" };
+    public override bool IsAvailable => true;
+    public override TrackAppearance Appearance => new()
+    {
+        Theme = "countryside",
+        WolfTexture = "wolf.png",
+        DecorLeftMaxX = 95,
+        DecorRightMinX = 225,
+        DecorMinPerPiece = 4,
+        DecorMaxPerPiece = 6,
+        DecorTextures =
+        [
+            ("barn_01.png", DecorKind.House, 66),
+            ("toolshed_01.png", DecorKind.House, 45),
+            ("cow_01.png", DecorKind.Bush, 34),
+            ("sheep_01.png", DecorKind.Bush, 27),
+        ],
+        ObstacleTextures =
+        [
+            "countryside/objects/obstacles/egg_spill_02.png",
+            "countryside/objects/obstacles/hay_bale_small_01.png",
+            "countryside/objects/obstacles/hay_bale_large_01.png",
+            "countryside/objects/obstacles/haystack_01.png",
+            "countryside/objects/obstacles/chicken_run_01.png",
+        ],
+    };
+
+    internal override TrackLayout CreateLayout(Track track, int trackPieces)
+    {
+        ObstaclePlacement[] positions = [new(LeftLane), new(160), new(RightLane)];
+        return new TrackLayout
+        {
+            Track = track,
+            TrackPieces = trackPieces,
+            RoadLeft = RoadLeft,
+            RoadRight = RoadRight,
+            PlayerStartX = RightLane,
+            FinishStripeY = 0,
+            MudSprite = null,
+            WolfHitsToFinish = 20,
+            Lanes = [new(RightLane, 0, 0, 0), new(LeftLane, 0, 0, 0)],
+            Obstacles =
+            [
+                new(new SpriteSize(25, 18), 1, positions, IsSlippery: true),
+                new(new SpriteSize(27, 21), 1, positions),
+                new(new SpriteSize(29, 25), 1, positions),
+                new(new SpriteSize(32, 29), 1, positions),
+                new(new SpriteSize(19, 17), 1, [new(RoadLeft - 12, RoadRight + 12), new(RoadRight + 12, RoadLeft - 12)],
+                    CrossingSpeed: 90),
+            ],
+        };
+    }
 }

@@ -30,6 +30,7 @@ public static class ItemCodes
 /// <summary>Коды достижений.</summary>
 public static class AchievementCodes
 {
+    public const int RewardCoins = 3000;
     public const string FirstRace = "first_race";
     public const string FirstWin = "first_win";
     public const string Score1000 = "score_1000";

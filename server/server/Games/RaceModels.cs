@@ -8,7 +8,7 @@ internal sealed record RoomPlayer(long UserId, string Login, ClientSession Sessi
 
 /// <summary>Место игрока по итогам гонки (до начисления наград).</summary>
 internal sealed record RaceStanding(long UserId, string Login, int Place, int Score, bool Finished, int RaceTimeMs,
-    RaceDrivingStats Driving);
+    RaceDrivingStats Driving, bool Cooperative = false);
 
 internal readonly record struct RaceDrivingStats(int TrafficHits, int Skids, int LongestCleanDrivingTicks);
 

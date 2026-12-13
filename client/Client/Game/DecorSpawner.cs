@@ -28,7 +28,15 @@ public sealed class DecorSpawner
     /// <summary>Декор куска (кэшируется). У start, finish и кусков за финишем декора нет.</summary>
     public DecorItem[] GetPiece(int piece)
     {
-        if (piece <= 0 || piece >= _config.TrackPieces - 1 || _sprites.Length == 0)
+        const int chaseDecorPieces = 24;
+        if (_config.Layout.HasWolfChase && piece > chaseDecorPieces)
+        {
+            var repeatedPiece = 1 + (piece - 1) % chaseDecorPieces;
+            var shift = (piece - repeatedPiece) * TrackConfig.PieceHeight;
+            return GetPiece(repeatedPiece).Select(item => item with { WorldY = item.WorldY + shift }).ToArray();
+        }
+
+        if (piece <= 0 || (!_config.Layout.HasWolfChase && piece >= _config.TrackPieces - 1) || _sprites.Length == 0)
             return Array.Empty<DecorItem>();
         if (_cache.TryGetValue(piece, out var cached))
             return cached;

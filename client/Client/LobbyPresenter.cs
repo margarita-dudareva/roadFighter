@@ -38,6 +38,7 @@ public sealed class LobbyPresenter
     private readonly Dictionary<long, FriendRequestInfo> _requests = [];
     private readonly HashSet<string> _pendingAdds = new(StringComparer.CurrentCultureIgnoreCase);
     private readonly DispatcherTimer _onlineTimer;
+    private readonly DispatcherTimer _profileRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private Request _lastRequest;
     private string? _lastSearchLogin;
     private string? _teamInviteTarget;
@@ -162,6 +163,7 @@ public sealed class LobbyPresenter
 
         _onlineTimer = new DispatcherTimer { Interval = OnlineRefreshInterval };
         _onlineTimer.Tick += (_, _) => RefreshOnlineLists();
+        _profileRefreshTimer.Tick += (_, _) => RefreshProfile();
     }
 
     /// <summary>Вход выполнен: загружаем всё, что показывает лобби.</summary>
@@ -181,6 +183,7 @@ public sealed class LobbyPresenter
         _skinRequest = null;
         ProfileChanged?.Invoke(null);
         _onlineTimer.Stop();
+        _profileRefreshTimer.Stop();
         _friendsView.SetOnlineRaces([]);
         _friends.Clear();
         _lobbyFriends.SetFriends([]);
@@ -204,10 +207,16 @@ public sealed class LobbyPresenter
     /// <summary>Обновляем баланс игрока, рейтинг трасс и данные о друзьях.</summary>
     public void RefreshLobby()
     {
-        Send(new GetProfileMessage(_server.Token));
+        RefreshProfile();
         Send(new GetTrackRecordsMessage(_server.Token));
         Send(new GetFriendsMessage(_server.Token));
         Send(new GetFriendRequestsMessage(_server.Token));
+    }
+
+    private void RefreshProfile()
+    {
+        _profileRefreshTimer.Stop();
+        Send(new GetProfileMessage(_server.Token));
     }
 
     public void SelectSkin(byte number)
@@ -312,6 +321,7 @@ public sealed class LobbyPresenter
 
             case AchievementUnlockedMessage unlocked when _server.Session is not null:
                 AchievementUnlocked?.Invoke(unlocked.Achievement);
+                _profileRefreshTimer.Start();
                 break;
 
             case SkinSelectionResultMessage selection:

@@ -149,7 +149,9 @@ public sealed class Racer
 
     /// <summary>Один тик физики.</summary>
     /// <param name="time">Время от старта заезда — по нему стоят машины потока (у всех одинаково).</param>
-    public void Step(RaceInput input, float time)
+    public void Step(RaceInput input, float time) => Step(input, time, float.PositiveInfinity);
+
+    internal void Step(RaceInput input, float time, float paceLimit)
     {
         SpinTime = Math.Max(0, SpinTime - Dt);
         SkidTime = Math.Max(0, SkidTime - Dt);
@@ -165,6 +167,7 @@ public sealed class Racer
         }
 
         RaceTime += Dt;
+        var previousSpeed = Speed;
         var spinning = SpinTime > 0;
         var skidding = SkidTime > 0;
         var throttle = input.Throttle && !spinning;
@@ -184,6 +187,7 @@ public sealed class Racer
         if (skidding && Speed > Stats.MaxSpeed * SkidMaxSpeedFactor)
             Speed = Math.Max(Stats.MaxSpeed * SkidMaxSpeedFactor, Speed - BrakeDeceleration * Dt);
         Speed = Math.Clamp(Speed, 0, Stats.MaxSpeed);
+        Speed = Math.Min(Speed, Math.Max(paceLimit, previousSpeed - BrakeDeceleration * Dt));
         _slowdownRemaining -= slowdownTime;
 
         var previousX = CarX;
@@ -202,9 +206,13 @@ public sealed class Racer
         HitTraffic(time);
         HitMud();
 
-        if (Distance >= _world.Layout.FinishDistance)
-            Finished = true; // время заезда зафиксировано, машина докатывается сама
+        if (!_world.Layout.HasWolfChase && Distance >= _world.Layout.FinishDistance)
+            Finish();
     }
+
+    internal void Finish() => Finished = true;
+
+    internal void SetStartingX(int x) => CarX = x;
 
     public RacerState Capture() => new(
         Distance, Speed, CarX, _velX, RaceTime, SpinTime, SkidTime, BlinkTime, _slowdownRemaining,
@@ -272,28 +280,34 @@ public sealed class Racer
                 || !obstacle.IntersectsCar(previousX, previousDistance, CarX, Distance, previousObstacleX, obstacleX))
                 continue;
 
-            var definition = _world.Layout.Obstacles[obstacle.Kind];
-            if (definition.SpinsCar)
-            {
-                if (BlinkTime > 0)
-                    continue;
-
-                Speed *= RearEndSpeedFactor;
-                StartCollisionSpin(CollisionSide(obstacleX, i) * FrontKick, SpinDuration);
-            }
-            else if (definition.IsSlippery)
-            {
-                StartSkid(obstacleX);
-            }
-            else
-            {
-                Speed *= SlowdownSpeedFactor;
-                _slowdownRemaining = SlowdownDuration;
-            }
-            _obstacleHit[i] = true;
-            var kind = obstacle.Placement.EndX.HasValue ? RaceCollisionKind.MovingObstacle : RaceCollisionKind.RoadObstacle;
-            Collision?.Invoke(kind);
+            _obstacleHit[i] = TryHitObstacle(obstacle, obstacleX, i);
         }
+    }
+
+    internal bool TryHitObstacle(RaceObstacle obstacle, float obstacleX, int index)
+    {
+        var definition = _world.Layout.Obstacles[obstacle.Kind];
+        if (definition.SpinsCar)
+        {
+            if (BlinkTime > 0)
+                return false;
+
+            Speed *= RearEndSpeedFactor;
+            StartCollisionSpin(CollisionSide(obstacleX, index) * FrontKick, SpinDuration);
+        }
+        else if (definition.IsSlippery)
+        {
+            StartSkid(obstacleX);
+        }
+        else
+        {
+            Speed *= SlowdownSpeedFactor;
+            _slowdownRemaining = SlowdownDuration;
+        }
+
+        var kind = obstacle.Placement.EndX.HasValue ? RaceCollisionKind.MovingObstacle : RaceCollisionKind.RoadObstacle;
+        Collision?.Invoke(kind);
+        return true;
     }
 
     private void HitTraffic(float time)
@@ -349,6 +363,24 @@ public sealed class Racer
 
         Hits++;
         Collision?.Invoke(RaceCollisionKind.Traffic);
+    }
+
+    internal void HitRacer(int side, float lateralSeparation = 0, float rearSeparation = 0)
+    {
+        if (lateralSeparation > 0)
+        {
+            var halfWidth = RaceRules.CarWidth / 2f;
+            CarX = Math.Clamp(CarX + side * lateralSeparation, _world.Layout.RoadLeft + halfWidth, _world.Layout.RoadRight - halfWidth);
+            Speed *= SideHitSpeedFactor;
+            StartCollisionSpin(side * SideKick, SideSpinDuration);
+        }
+        else
+        {
+            Distance = Math.Max(RaceRules.StartDistance, Distance - rearSeparation);
+            Speed *= RearEndSpeedFactor;
+            StartCollisionSpin(side * FrontKick, SpinDuration);
+        }
+        Collision?.Invoke(RaceCollisionKind.Racer);
     }
 
     // Если удар пришёлся ровно по центру, направление отброса определяется по чётности id.

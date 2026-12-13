@@ -46,4 +46,5 @@ public sealed class TrackAppearance
     public ObstacleLauncherTexture? ObstacleLauncher { get; init; }
     public bool CrossingSpriteFacesLeft { get; init; }
     public bool PlayerSpriteFacesUp { get; init; }
+    public string? WolfTexture { get; init; }
 }

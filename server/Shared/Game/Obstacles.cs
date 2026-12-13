@@ -39,17 +39,17 @@ public readonly record struct RaceObstacle(int Kind, int WorldY, SpriteSize Size
 
     /// <summary>Пересеклась ли машина с препятствием за кадр (проверяется движение целиком, а не только конечная точка).</summary>
     public bool IntersectsCar(float previousX, float previousDistance, float carX, float distance,
-        float previousObstacleX, float obstacleX)
+        float previousObstacleX, float obstacleX, SpriteSize? vehicleSize = null)
     {
-        var halfWidth = (Size.Width + RaceRules.CarWidth) / 2f;
-        var carRear = CarFront - RaceRules.CarHeight;
+        var halfWidth = (Size.Width + (vehicleSize?.Width ?? RaceRules.CarWidth)) / 2f;
+        var carRear = CarFront - (vehicleSize?.Height ?? RaceRules.CarHeight);
         float entry = 0, exit = 1;
 
         return IntersectsAxis(previousX - previousObstacleX, carX - obstacleX, -halfWidth, halfWidth, ref entry, ref exit)
             && IntersectsAxis(previousDistance, distance, WorldY - CarFront, WorldY + Size.Height - carRear, ref entry, ref exit);
     }
 
-    private static bool IntersectsAxis(float from, float to, float min, float max, ref float entry, ref float exit)
+    internal static bool IntersectsAxis(float from, float to, float min, float max, ref float entry, ref float exit)
     {
         var movement = to - from;
         if (movement == 0)
