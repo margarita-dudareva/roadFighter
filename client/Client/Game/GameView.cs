@@ -43,6 +43,9 @@ public sealed class GameView : Control
     private static readonly IBrush ChaseSidebarBrush = new SolidColorBrush(Color.Parse("#201828"));
 
     private readonly HashSet<Key> _pressed = new();
+    // Передачи переключаются нажатием, а не удержанием: false — вторая (высокая), true — первая.
+    private bool _lowGear;
+    private bool _secondLowGear;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<(string Text, double Time)> _chat = new();
     private readonly Lazy<CoinRenderer> _coinRenderer = new(() => new CoinRenderer());
@@ -322,6 +325,8 @@ public sealed class GameView : Control
         _offlineChase = null;
         _observedRacers = [];
         _tick = 0;
+        _lowGear = false;
+        _secondLowGear = false;
         _serverTick = 0;
         _accumulator = 0;
         _results = [];
@@ -399,10 +404,10 @@ public sealed class GameView : Control
         }
         else if (_offlineChase is { } chase)
         {
-            var input = _offlineSolo ? ReadSoloInput() : ReadInput(Key.Up, Key.Down, Key.Left, Key.Right);
+            var input = _offlineSolo ? ReadSoloInput() : ReadInput(_lowGear, Key.Up, Key.Down, Key.Left, Key.Right);
             chase.Participants[0].AddInputs(_tick + 1, [input.Pack()]);
             if (!_offlineSolo)
-                chase.Participants[1].AddInputs(_tick + 1, [ReadInput(Key.W, Key.S, Key.A, Key.D).Pack()]);
+                chase.Participants[1].AddInputs(_tick + 1, [ReadInput(_secondLowGear, Key.W, Key.S, Key.A, Key.D).Pack()]);
             chase.Step();
             ApplyRemoteSnapshot(new RaceSnapshotMessage(0, chase.Tick, chase.Participants
                 .Select(p => new RacerSnapshotEntry(p.Id, p.LastProcessedSeq, p.Racer.Capture())).ToArray(), chase.Chase));
@@ -411,16 +416,19 @@ public sealed class GameView : Control
         }
         else
         {
-            var input = _offlineSecond is null ? ReadSoloInput() : ReadInput(Key.Up, Key.Down, Key.Left, Key.Right);
+            var input = _offlineSecond is null ? ReadSoloInput() : ReadInput(_lowGear, Key.Up, Key.Down, Key.Left, Key.Right);
             _me!.Step(input, time);
-            _offlineSecond?.Step(ReadInput(Key.W, Key.S, Key.A, Key.D), time);
+            _offlineSecond?.Step(ReadInput(_secondLowGear, Key.W, Key.S, Key.A, Key.D), time);
         }
         _tick++;
     }
 
-    private RaceInput ReadSoloInput() => ReadInput(Key.Up, Key.Down, Key.Left, Key.Right, Key.W, Key.S, Key.A, Key.D);
+    private RaceInput ReadSoloInput() => ReadInput(_lowGear, Key.Up, Key.Down, Key.Left, Key.Right, Key.W, Key.S, Key.A, Key.D);
 
-    private RaceInput ReadInput(params Key[] keys)
+    /// <summary>Двое за одной клавиатурой: каждый со своими стрелками/WASD и своей передачей.</summary>
+    private bool TwoLocalPlayers => _phase == Phase.Offline && (_offlineSecond is not null || _offlineChase is not null && !_offlineSolo);
+
+    private RaceInput ReadInput(bool lowGear, params Key[] keys)
     {
         // keys — группы по 4: вверх, вниз, влево, вправо
         bool up = false, down = false, left = false, right = false;
@@ -431,7 +439,7 @@ public sealed class GameView : Control
             left |= _pressed.Contains(keys[i + 2]);
             right |= _pressed.Contains(keys[i + 3]);
         }
-        return new RaceInput(up, down, (right ? 1 : 0) - (left ? 1 : 0));
+        return new RaceInput(up, down, (right ? 1 : 0) - (left ? 1 : 0), lowGear);
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
@@ -444,6 +452,16 @@ public sealed class GameView : Control
             case Key.Enter when _phase == Phase.Results:
             case Key.Escape when _phase is Phase.Results or Phase.Offline or Phase.Watching:
                 CloseRequested?.Invoke();
+                break;
+            // удержание клавиши шлёт повторные KeyDown — переключаем только по первому нажатию
+            case Key.Space or Key.RightShift or Key.LeftShift when _phase is Phase.Countdown or Phase.Racing or Phase.Offline:
+                if (_pressed.Add(e.Key))
+                {
+                    if (e.Key == Key.LeftShift && TwoLocalPlayers)
+                        _secondLowGear = !_secondLowGear;
+                    else
+                        _lowGear = !_lowGear;
+                }
                 break;
             case Key.Enter when IsRaceInProgress:
                 _pressed.Clear();
@@ -483,10 +501,11 @@ public sealed class GameView : Control
         using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x, y)))
         using (context.PushClip(new Rect(0, 0, screenWidth, TrackConfig.ScreenHeight)))
         {
-            DrawHalf(context, 0, _me, _myName, time, _myRaceSkin);
+            DrawHalf(context, 0, _me, _myName, time, _myRaceSkin, _phase == Phase.Watching ? null : _lowGear);
             if (!solo)
             {
-                DrawHalf(context, TrackConfig.HalfWidth, (IRacerView?)_offlineSecond ?? _opponent!, _opponentName, time, _opponentRaceSkin);
+                DrawHalf(context, TrackConfig.HalfWidth, (IRacerView?)_offlineSecond ?? _opponent!, _opponentName, time, _opponentRaceSkin,
+                    _offlineSecond is null ? null : _secondLowGear);
                 context.FillRectangle(Brushes.Black, new Rect(TrackConfig.HalfWidth - 1, 0, 2, TrackConfig.ScreenHeight));
             }
 
@@ -570,7 +589,10 @@ public sealed class GameView : Control
         {
             var (participant, view) = _observedRacers[index];
             using var row = context.PushTransform(Matrix.CreateTranslation(24, index * 75));
-            DrawRaceHud(context, 0, view, participant.Login, layout, coinsTotal: 0); // в погоне монет нет
+            bool? lowGear = _phase is Phase.Watching or Phase.Results ? null
+                : _offlineChase is not null ? (index == 0 ? _lowGear : _offlineSolo ? null : _secondLowGear)
+                : participant.Login == _myName ? _lowGear : null;
+            DrawRaceHud(context, 0, view, participant.Login, layout, coinsTotal: 0, lowGear); // в погоне монет нет
         }
 
         var hits = _chaseState?.Hits ?? 0;
@@ -598,7 +620,8 @@ public sealed class GameView : Control
     }
 
     /// <summary>Рисует дорогу, препятствия, машины и данные заезда.</summary>
-    private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time, byte skin)
+    private void DrawHalf(DrawingContext context, int offsetX, IRacerView racer, string name, float time, byte skin,
+        bool? lowGear = null)
     {
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
         _track!.Draw(context, offsetX, racer.Distance, racer.Speed);
@@ -610,11 +633,11 @@ public sealed class GameView : Control
         _traffic.DrawBolide(context, offsetX, racer.Distance, racer, _world.BolideX);
         _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now, skin);
 
-        DrawRaceHud(context, offsetX, racer, name, _world.Layout, _world.Coins.Count);
+        DrawRaceHud(context, offsetX, racer, name, _world.Layout, _world.Coins.Count, lowGear);
     }
 
     private static void DrawRaceHud(DrawingContext context, int offsetX, IRacerView racer, string name, TrackLayout layout,
-        int coinsTotal)
+        int coinsTotal, bool? lowGear = null)
     {
         const int maxPanelWidth = 104, padding = 6, top = 6;
         var panelHeight = coinsTotal > 0 ? 86 : 72;
@@ -638,6 +661,8 @@ public sealed class GameView : Control
 
         var speed = racer.Speed * KilometersPerHourPerPixelPerSecond;
         DrawText(context, $"{speed:F0} км/ч", x, top + 21, 14, Brushes.White);
+        if (lowGear is { } low) // передачу знаем только у своих машин: в снапшоте её нет
+            DrawText(context, low ? "1" : "2", left + panelWidth - padding - 8, top + 23, 12, low ? Brushes.Orange : Brushes.LightGray);
 
         var finished = racer.Flags.HasFlag(RacerFlags.Finished);
         if (!layout.HasWolfChase)
@@ -671,6 +696,9 @@ public sealed class GameView : Control
 
         if (text is not null)
             DrawText(context, text, TrackConfig.ScreenWidth / 2.0, 120, 48, Brushes.Gold, centered: true);
+        if (_phase == Phase.Countdown || _phase == Phase.Offline && _tick < 3 * RaceRules.TickRate)
+            DrawText(context, TwoLocalPlayers ? "Передача: Пробел (стрелки) · Left Shift (WASD)" : "Пробел — передача 1/2",
+                TrackConfig.ScreenWidth / 2.0, 180, 11, Brushes.White, centered: true);
     }
 
     private void DrawChat(DrawingContext context)

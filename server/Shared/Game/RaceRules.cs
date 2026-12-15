@@ -38,6 +38,10 @@ public static class RaceRules
     /// <summary>Отступ машины от краёв слота: между машинами одной полосы всегда не меньше 2×отступ.</summary>
     public const int TrafficSlotMargin = 20;
     public const double ForwardTrafficChance = 0.4;
+    /// <summary>Доля машин медленной попутной полосы, которые перестраиваются в соседнюю быструю (если там свободно).</summary>
+    public const double LaneChangeChance = 0.35;
+    /// <summary>Сколько секунд длится перестроение (сдвиг вбок и разгон до скорости новой полосы).</summary>
+    public const float LaneChangeDuration = 1.2f;
     public const double OncomingTrafficChance = 0.35;
     /// <summary>Попутные машины появляются с этого куска, встречные — с этого (чтобы старт был свободен).</summary>
     public const int FirstForwardTrafficPiece = 1;
@@ -57,6 +61,8 @@ public static class RaceRules
     public const int FirstCoinPiece = 2;
     /// <summary>Сколько монет на счёт в профиле даёт одна подобранная монета.</summary>
     public const int CoinValue = 5;
+    /// <summary>Сколько подобранных монет теряется при ударе о пешехода, козу или доску серфера («штраф монет»).</summary>
+    public const int CoinPenalty = 2;
 
     // Болид: один раз за заезд выезжает снизу и обгоняет машину; касание — приз и болид трассы в коллекцию
     public const int BolideWidth = 21;

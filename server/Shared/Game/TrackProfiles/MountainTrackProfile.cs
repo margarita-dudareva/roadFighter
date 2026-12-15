@@ -65,7 +65,7 @@ internal sealed class MountainTrackProfile : TrackProfile
             [
                 new(new SpriteSize(30, 24), 2, lanes, IsSlippery: true),
                 new(new SpriteSize(31, 22), 2, lanes, IsSlippery: true),
-                new(new SpriteSize(24, 24), 3, goatCrossings, CrossingSpeed: 95f, ScorePenalty: 100),
+                new(new SpriteSize(24, 24), 3, goatCrossings, CrossingSpeed: 95f, ScorePenalty: 100, CoinPenalty: RaceRules.CoinPenalty),
                 new(new SpriteSize(39, 28), 2, lanes),
                 new(new SpriteSize(29, 26), 3, [new(SnowballStartX, RoadLeft - 25, ObstacleMotion.Rolling)],
                     CrossingSpeed: 175f, SpinsCar: true),

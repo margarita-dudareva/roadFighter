@@ -78,8 +78,12 @@ public sealed class BotDriver
         var target = _targetX ?? Nearest(lanes, racer.CarX);
         var diff = target - racer.CarX;
         var steer = Math.Abs(diff) > 2 ? Math.Sign(diff) : 0;
-        return new RaceInput(!brake, brake, steer);
+        return new RaceInput(!brake, brake, steer, LowGearFor(racer) && !brake);
     }
+
+    /// <summary>Как опытный игрок: разгоняется на низкой передаче и переключается на высокую у её потолка.</summary>
+    public static bool LowGearFor(Racer racer) =>
+        racer.Speed < racer.Stats.MaxSpeed * Racer.LowGearMaxSpeedFactor * 0.92f;
 
     /// <summary>Через сколько секунд машина, оставаясь в полосе <paramref name="x"/>, во что-нибудь упрётся (∞ — ни во что).</summary>
     private float TimeToBlock(Racer racer, float x, float time)

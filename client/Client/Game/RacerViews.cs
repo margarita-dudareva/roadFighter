@@ -137,7 +137,10 @@ public sealed class RemoteRacer : IRacerView
         Distance = _targetDistance = RaceRules.StartDistance;
         CarX = _targetX = startingX ?? world.Layout.PlayerStartX;
         StartX = world.Obstacles.Select(o => (float)o.Placement.StartX).ToArray();
+        _world = world;
     }
+
+    private readonly RaceWorld _world;
 
     public float Distance { get; private set; }
     public float CarX { get; private set; }
@@ -148,7 +151,7 @@ public sealed class RemoteRacer : IRacerView
     public float ObstacleX(int index) =>
         _state is { } s && index < s.ObstacleX.Length ? s.ObstacleX[index] : StartX[index];
     public bool CoinTaken(int index) => _state is { } s && index < s.CoinTaken.Length && s.CoinTaken[index];
-    public int CoinsCollected => _state?.CoinsCollected ?? 0;
+    public int CoinsCollected => _state?.CoinsCollected(_world) ?? 0;
     public BolidePhase Bolide => _state?.Bolide ?? BolidePhase.Waiting;
     public float BolideY => _state?.BolideY ?? 0;
 

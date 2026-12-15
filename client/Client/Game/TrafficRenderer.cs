@@ -79,6 +79,8 @@ public sealed class TrafficRenderer
     }
 
     /// <summary>Поток машин половины экрана в момент <paramref name="time"/> от старта заезда.</summary>
+    private const double MaxLaneChangeTilt = 0.18; // радианы
+
     public void DrawTraffic(DrawingContext context, int offsetX, float distance, RaceWorld world, float time)
     {
         world.Traffic.Collect(_cars, distance, distance + TrackConfig.ScreenHeight, time);
@@ -86,7 +88,19 @@ public sealed class TrafficRenderer
         {
             var bitmap = car.Oncoming ? _down[car.Sprite] : _up[car.Sprite];
             var x = (int)Math.Round(offsetX + car.X - car.Width / 2f);
-            context.DrawImage(bitmap, new Rect(x, ScreenY(car.WorldY, car.Height, distance), car.Width, car.Height));
+            var rect = new Rect(x, ScreenY(car.WorldY, car.Height, distance), car.Width, car.Height);
+            if (car.Turn == 0)
+            {
+                context.DrawImage(bitmap, rect);
+                continue;
+            }
+
+            // при перестроении машина слегка поворачивает нос в сторону новой полосы (до ~10°)
+            var center = rect.Center;
+            var rotation = Matrix.CreateTranslation(-center.X, -center.Y) * Matrix.CreateRotation(car.Turn * MaxLaneChangeTilt)
+                * Matrix.CreateTranslation(center.X, center.Y);
+            using (context.PushTransform(rotation))
+                context.DrawImage(bitmap, rect);
         }
     }
 

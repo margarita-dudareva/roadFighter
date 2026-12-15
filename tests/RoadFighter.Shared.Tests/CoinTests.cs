@@ -65,7 +65,7 @@ public class CoinTests
 
         Assert.True(racer.CoinsCollected > 0);
         var state = racer.Capture();
-        Assert.Equal(racer.CoinsCollected, state.CoinsCollected);
+        Assert.Equal(racer.CoinsCollected, state.CoinsCollected(world));
         for (var i = 0; i < world.Coins.Count; i++)
             Assert.Equal(racer.CoinTaken(i), state.CoinTaken[i]);
 

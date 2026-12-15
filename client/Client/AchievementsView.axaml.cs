@@ -31,7 +31,7 @@ public sealed partial class AchievementsView : UserControl
         AddCard(AchievementCodes.NoSkids, "Без заноса", "Пройди трассу без единого заноса.");
         foreach (var (seconds, code) in AchievementCodes.CleanDrivingMilestones)
             AddCard(code, $"Чистая езда {seconds}", $"Проедь {seconds} секунд подряд без столкновений и заносов.");
-        AddCard(AchievementCodes.AllRaceCoins, "Скупой рыцарь", "Собери все монетки на трассе за один заезд.");
+        AddCard(AchievementCodes.AllRaceCoins, "Скупой рыцарь", "Собери все монетки на трассе за один заезд и не потеряй ни одной.");
         var availableTracks = Tracks.All.Count(TrackLayout.IsAvailable);
         AddCard(AchievementCodes.AllTracksFinished, "Гонщик-путешественник", "Финишируй на каждой из 6 трасс.",
             availableTracks < Tracks.All.Count() ? $"Доступно {availableTracks} из 6 трасс" : null);

@@ -72,9 +72,9 @@ internal sealed class BeachTrackProfile : TrackProfile
                 new(new SpriteSize(30, 20), 2, lanes),
                 new(new SpriteSize(33, 18), 2, lanes),
                 new(new SpriteSize(31, 20), 2, lanes),
-                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty),
-                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty),
-                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty),
+                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty, CoinPenalty: RaceRules.CoinPenalty),
+                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty, CoinPenalty: RaceRules.CoinPenalty),
+                new(new SpriteSize(12, 28), 1, throws, CrossingSpeed: ThrowSpeed, ScorePenalty: SurfboardScorePenalty, CoinPenalty: RaceRules.CoinPenalty),
             ],
         };
     }

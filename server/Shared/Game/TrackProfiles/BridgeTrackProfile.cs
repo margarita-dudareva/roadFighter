@@ -19,7 +19,7 @@ internal sealed class BridgeTrackProfile : TrackProfile
     public override TrackAppearance Appearance => new()
     {
         Theme = "bridge",
-        TrafficTextures = [new(" truck.png", true), new("mazda.png", true), new("toyota.png", false)],
+        TrafficTextures = [new("truck.png", true), new("mazda.png", true), new("toyota.png", false)],
         ObstacleTextures =
         [
             "bridge/objects/boxes_01.png",

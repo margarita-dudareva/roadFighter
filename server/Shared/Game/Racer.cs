@@ -34,6 +34,12 @@ public sealed class Racer
     private const float Dt = RaceRules.TickSeconds;
 
     public const float BrakeDeceleration = 320f;
+
+    // Передачи: низкая — разгон в 1,7 раза быстрее, но не выше 55 % максимальной скорости. Включили низкую
+    // на большой скорости — машина плавно сбрасывает до её потолка (торможение двигателем).
+    public const float LowGearMaxSpeedFactor = 0.55f;
+    public const float LowGearAccelerationFactor = 1.7f;
+    public const float EngineBrakeDeceleration = 160f;
     public const float CoastDeceleration = 50f;
     /// <summary>Торможение после финиша: от максимальной скорости машина проедет ещё около 200 пикселей.</summary>
     public const float FinishBrakeDeceleration = 320f;
@@ -103,8 +109,12 @@ public sealed class Racer
     public int Hits { get; private set; }
     /// <summary>Заносы на грязи.</summary>
     public int Skids { get; private set; }
-    /// <summary>Подобранные монеты (каждая машина собирает свои).</summary>
-    public int CoinsCollected { get; private set; }
+    /// <summary>Подобранные монеты (каждая машина собирает свои), ещё без штрафа.</summary>
+    public int CoinsPicked { get; private set; }
+    /// <summary>Монеты, потерянные при столкновениях с пешеходами, козами, досками (<see cref="ObstacleDefinition.CoinPenalty"/>).</summary>
+    public int CoinsLost => CoinsLostFor(_world, _obstacleHit);
+    /// <summary>Монеты, которые машина везёт: подобранные минус штраф (не меньше нуля). Они и идут на счёт.</summary>
+    public int CoinsCollected => Math.Max(0, CoinsPicked - CoinsLost);
     /// <summary>Болид этой машины: появляется один раз за заезд, касание — приз.</summary>
     public BolidePhase Bolide { get; private set; }
     /// <summary>Мировая Y нижнего края болида (пока он едет).</summary>
@@ -150,7 +160,7 @@ public sealed class Racer
         CarX = _world.Layout.PlayerStartX;
         Finished = false;
         RaceTime = 0;
-        Hits = Skids = CoinsCollected = 0;
+        Hits = Skids = CoinsPicked = 0;
         Array.Clear(_coinTaken);
         Bolide = BolidePhase.Waiting;
         _bolideY = 0;
@@ -190,13 +200,14 @@ public sealed class Racer
         var spinning = SpinTime > 0;
         var skidding = SkidTime > 0;
         var throttle = input.Throttle && !spinning;
+        var acceleration = Stats.Acceleration * (input.LowGear ? LowGearAccelerationFactor : 1f);
 
         var slowdownTime = Math.Min(Dt, _slowdownRemaining);
         if (throttle)
         {
             if (slowdownTime > 0)
-                Speed = Math.Min(Speed + Stats.Acceleration * slowdownTime, Stats.MaxSpeed * SlowdownSpeedFactor);
-            Speed += Stats.Acceleration * (Dt - slowdownTime);
+                Speed = Math.Min(Speed + acceleration * slowdownTime, Stats.MaxSpeed * SlowdownSpeedFactor);
+            Speed += acceleration * (Dt - slowdownTime);
         }
         else
         {
@@ -206,6 +217,13 @@ public sealed class Racer
         if (skidding && Speed > Stats.MaxSpeed * SkidMaxSpeedFactor)
             Speed = Math.Max(Stats.MaxSpeed * SkidMaxSpeedFactor, Speed - BrakeDeceleration * Dt);
         Speed = Math.Clamp(Speed, 0, Stats.MaxSpeed);
+        if (input.LowGear)
+        {
+            var lowGearMax = Stats.MaxSpeed * LowGearMaxSpeedFactor;
+            Speed = previousSpeed > lowGearMax
+                ? Math.Min(Speed, Math.Max(lowGearMax, previousSpeed - EngineBrakeDeceleration * Dt))
+                : Math.Min(Speed, lowGearMax);
+        }
         Speed = Math.Min(Speed, Math.Max(paceLimit, previousSpeed - BrakeDeceleration * Dt));
         _slowdownRemaining -= slowdownTime;
 
@@ -232,6 +250,19 @@ public sealed class Racer
     }
 
     internal void Finish() => Finished = true;
+
+    /// <summary>Сколько монет потеряно на препятствиях со штрафом — по отметкам столкновений (они есть и в снапшоте).</summary>
+    public static int CoinsLostFor(RaceWorld world, IReadOnlyList<bool> obstacleHit)
+    {
+        var lost = 0;
+        for (var i = 0; i < obstacleHit.Count && i < world.Obstacles.Count; i++)
+        {
+            if (obstacleHit[i])
+                lost += world.Layout.Obstacles[world.Obstacles[i].Kind].CoinPenalty;
+        }
+
+        return lost;
+    }
 
     internal void SetStartingX(int x) => CarX = x;
 
@@ -265,12 +296,12 @@ public sealed class Racer
 
         Bolide = s.Bolide;
         _bolideY = s.BolideY;
-        CoinsCollected = 0;
+        CoinsPicked = 0;
         for (var i = 0; i < _coinTaken.Length; i++)
         {
             _coinTaken[i] = i < s.CoinTaken.Length && s.CoinTaken[i];
             if (_coinTaken[i])
-                CoinsCollected++;
+                CoinsPicked++;
         }
     }
 
@@ -466,7 +497,7 @@ public sealed class Racer
                 continue;
 
             _coinTaken[i] = true;
-            CoinsCollected++;
+            CoinsPicked++;
         }
     }
 
@@ -530,7 +561,11 @@ public sealed record RacerState(
     sbyte SkidDir, int LastMudId, int Hits, int Skids, bool Finished,
     float[] ObstacleX, bool[] ObstacleHit, bool[] CoinTaken, BolidePhase Bolide = BolidePhase.Waiting, float BolideY = 0)
 {
-    public int CoinsCollected => CoinTaken.Count(taken => taken);
+    /// <summary>Подобранные монеты без штрафа.</summary>
+    public int CoinsPicked => CoinTaken.Count(taken => taken);
+
+    /// <summary>Монеты, которые машина везёт: подобранные минус штраф за столкновения (как <see cref="Racer.CoinsCollected"/>).</summary>
+    public int CoinsCollected(RaceWorld world) => Math.Max(0, CoinsPicked - Racer.CoinsLostFor(world, ObstacleHit));
 
     public RacerFlags Flags =>
         (SpinTime > 0 ? RacerFlags.Spinning : 0)
