@@ -21,3 +21,6 @@ server/server/Properties/launchSettings.json
 
 # macOS
 .DS_Store
+
+# Готовые сборки (scripts/publish.sh, scripts/publish.ps1)
+dist/

@@ -30,17 +30,45 @@ public sealed class ServerConnection : IDisposable
         _port = port;
     }
 
-    /// <summary>Адрес из переменной RF_SERVER (<c>host:port</c>), иначе локальный сервер.</summary>
+    /// <summary>Файл с адресом сервера рядом с программой — его правят тестеры в готовой сборке.</summary>
+    public const string AddressFileName = "server.txt";
+
+    /// <summary>
+    /// Адрес сервера (<c>host:port</c>, порт можно не писать). Откуда берётся, по порядку: аргумент
+    /// <c>--server=host:port</c>, переменная RF_SERVER, первая непустая строка файла <see cref="AddressFileName"/>
+    /// рядом с программой (строки с <c>#</c> — комментарии), иначе локальный сервер.
+    /// </summary>
     public static ServerConnection FromEnvironment()
     {
-        var value = Environment.GetEnvironmentVariable("RF_SERVER");
+        var value = Environment.GetCommandLineArgs().Skip(1)
+            .FirstOrDefault(arg => arg.StartsWith("--server=", StringComparison.Ordinal))?["--server=".Length..];
+        if (string.IsNullOrWhiteSpace(value))
+            value = Environment.GetEnvironmentVariable("RF_SERVER");
+        if (string.IsNullOrWhiteSpace(value))
+            value = ReadAddressFile();
+
         if (!string.IsNullOrWhiteSpace(value))
         {
-            var parts = value.Split(':', 2);
+            var parts = value.Trim().Split(':', 2);
             return new ServerConnection(parts[0], parts.Length == 2 && int.TryParse(parts[1], out var port) ? port : ProtocolConstants.DefaultPort);
         }
 
         return new ServerConnection("127.0.0.1", ProtocolConstants.DefaultPort);
+    }
+
+    private static string? ReadAddressFile()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, AddressFileName);
+        try
+        {
+            return File.Exists(path)
+                ? File.ReadLines(path).Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0 && !line.StartsWith('#'))
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     public bool IsConnected => _connection is { IsClosed: false };

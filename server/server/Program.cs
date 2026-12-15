@@ -10,7 +10,12 @@ using RoadFighter.Server.Security;
 
 // Настройки (по возрастанию приоритета): appsettings.json → переменные окружения
 // (RF_Database__ConnectionString=...) → аргументы командной строки (--Server:Port=7777).
-var builder = Host.CreateApplicationBuilder(args);
+// appsettings.json ищем рядом с программой, а не в текущей папке: готовую сборку запускают откуда угодно.
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory,
+});
 builder.Configuration.AddEnvironmentVariables(prefix: "RF_");
 builder.Configuration.AddCommandLine(args);
 
