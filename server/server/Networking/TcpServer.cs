@@ -22,6 +22,7 @@ internal sealed class TcpServer : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly SessionManager _sessions;
     private readonly IMessageHandler _handler;
+    private readonly UdpGateway _udp;
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentDictionary<ClientSession, Task> _sessionTasks = new();
     private Socket? _listener;
@@ -32,8 +33,10 @@ internal sealed class TcpServer : IAsyncDisposable
         IOptions<ServerOptions> options,
         IMessageHandler handler,
         SessionManager sessions,
+        UdpGateway udp,
         ILoggerFactory loggerFactory)
     {
+        _udp = udp;
         _options = options.Value;
         _options.Validate();
         _handler = handler;
@@ -75,6 +78,19 @@ internal sealed class TcpServer : IAsyncDisposable
         }
 
         _listener = listener;
+        if (_options.UdpEnabled)
+        {
+            try
+            {
+                // UDP — на том же номере порта (при Port = 0 — на том, что выдала ОС для TCP)
+                _udp.Start(bindAddress, LocalEndPoint.Port);
+            }
+            catch (SocketException ex)
+            {
+                _logger.LogWarning("UDP не запущен ({Error}) — игра пойдёт только по TCP.", ex.SocketErrorCode);
+            }
+        }
+
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_cts.Token));
         _logger.LogInformation("Сервер слушает {EndPoint} (протокол v{Version}).", LocalEndPoint, ProtocolConstants.Version);
     }
@@ -115,6 +131,7 @@ internal sealed class TcpServer : IAsyncDisposable
 
         await _cts.CancelAsync();
         await allClosed;
+        await _udp.DisposeAsync();
         _logger.LogInformation("Сервер остановлен.");
     }
 

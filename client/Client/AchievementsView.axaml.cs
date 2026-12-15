@@ -16,6 +16,8 @@ public sealed partial class AchievementsView : UserControl
     private static readonly string RewardText = $"+{AchievementCodes.RewardCoins.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"))} монет";
     private readonly HashSet<string> _earned = [];
     private readonly Dictionary<string, (Border Frame, TextBlock Status, string? Unavailable)> _cards = [];
+    private readonly Dictionary<Track, Image> _bolides = [];
+    private IReadOnlySet<Track> _collected = new HashSet<Track>();
     private bool _profileLoaded;
 
     public event Action? BackRequested;
@@ -29,11 +31,26 @@ public sealed partial class AchievementsView : UserControl
         AddCard(AchievementCodes.NoSkids, "Без заноса", "Пройди трассу без единого заноса.");
         foreach (var (seconds, code) in AchievementCodes.CleanDrivingMilestones)
             AddCard(code, $"Чистая езда {seconds}", $"Проедь {seconds} секунд подряд без столкновений и заносов.");
-        AddCard(AchievementCodes.AllRaceCoins, "Скупой рыцарь", "Собери все монетки на трассе за один заезд.",
-            "На трассах пока нет монет");
+        AddCard(AchievementCodes.AllRaceCoins, "Скупой рыцарь", "Собери все монетки на трассе за один заезд.");
         var availableTracks = Tracks.All.Count(TrackLayout.IsAvailable);
         AddCard(AchievementCodes.AllTracksFinished, "Гонщик-путешественник", "Финишируй на каждой из 6 трасс.",
             availableTracks < Tracks.All.Count() ? $"Доступно {availableTracks} из 6 трасс" : null);
+        AddCard(AchievementCodes.AllBolides, "Охотник за болидами",
+            $"Поймай болид на каждой из {BolideCollection.Total} трасс с финишем — он обгоняет тебя один раз за заезд.");
+
+        foreach (var track in BolideCollection.Tracks)
+        {
+            var appearance = TrackProfile.ForRace(track).Appearance;
+            var image = new Image
+            {
+                Source = Game.SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{appearance.Theme}/cars/bolide.png",
+                    64, rotate180: !appearance.BolideFacesUp),
+                Height = 64,
+            };
+            ToolTip.SetTip(image, $"Болид трассы «{Tracks.Name(track)}»");
+            _bolides.Add(track, image);
+            Bolides.Children.Add(image);
+        }
         UpdateCards();
     }
 
@@ -49,6 +66,7 @@ public sealed partial class AchievementsView : UserControl
         _earned.Clear();
         if (profile is not null)
             _earned.UnionWith(profile.Achievements.Select(achievement => achievement.Code));
+        _collected = BolideCollection.Collected(profile?.Inventory ?? []);
         UpdateCards();
     }
 
@@ -87,7 +105,7 @@ public sealed partial class AchievementsView : UserControl
         {
             Margin = new Thickness(10),
             Padding = new Thickness(24),
-            MinHeight = 208,
+            MinHeight = 188,
             BorderThickness = new Thickness(2),
             CornerRadius = new CornerRadius(10),
             Background = CardBrush,
@@ -112,5 +130,9 @@ public sealed partial class AchievementsView : UserControl
 
         Progress.IsVisible = _profileLoaded;
         EarnedCount.Text = $"Получено {earnedCount} из {_cards.Count}";
+
+        BolideCount.Text = $"Коллекция болидов {_collected.Count}/{BolideCollection.Total}";
+        foreach (var (track, image) in _bolides)
+            image.Opacity = _collected.Contains(track) ? 1 : 0.25;
     }
 }

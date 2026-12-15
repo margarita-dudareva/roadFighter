@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using RoadFighter.Client.Game;
 using RoadFighter.Client.Network;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
 
@@ -45,9 +46,13 @@ public sealed class LobbyPresenter
     private RoomInfo? _room;
     private bool _searching;
     private byte? _skinRequest;
+    private UpgradeKind? _upgradeRequest;
     private Track _preferredTrack = Track.Suburbs;
 
     public Track SelectedTrack => _room?.Track ?? _preferredTrack;
+
+    /// <summary>Трассы, пройденные до финиша (из профиля): по ним окно выбора трассы показывает замок «Сельской местности».</summary>
+    public IReadOnlyList<Track> FinishedTracks { get; private set; } = [];
     public bool CanSelectTrack => !_searching && (_room is null
         || (_room.Status == RoomStatus.Waiting && _room.HostUserId == _server.Session?.UserId));
     public event Action? TrackSelectionChanged;
@@ -226,6 +231,25 @@ public sealed class LobbyPresenter
             error => CompleteSkinSelection(new SkinSelectionResultMessage(number, false, error)));
     }
 
+    /// <summary>Итог покупки улучшения (ответ сервера или ошибка отправки).</summary>
+    public event Action<UpgradeResultMessage>? UpgradeCompleted;
+
+    public void BuyUpgrade(UpgradeKind kind)
+    {
+        _upgradeRequest = kind;
+        Send(new BuyUpgradeMessage(_server.Token, kind),
+            error => CompleteUpgrade(new UpgradeResultMessage(kind, false, 0, error)));
+    }
+
+    private void CompleteUpgrade(UpgradeResultMessage result)
+    {
+        if (_upgradeRequest != result.Kind)
+            return;
+
+        _upgradeRequest = null;
+        UpgradeCompleted?.Invoke(result);
+    }
+
     private void CompleteSkinSelection(SkinSelectionResultMessage result)
     {
         if (_skinRequest != result.SkinNumber)
@@ -316,6 +340,7 @@ public sealed class LobbyPresenter
         switch (message)
         {
             case ProfileMessage profile when profile.UserId == _server.Session?.UserId:
+                FinishedTracks = profile.FinishedTracks;
                 ProfileChanged?.Invoke(profile);
                 break;
 
@@ -326,6 +351,15 @@ public sealed class LobbyPresenter
 
             case SkinSelectionResultMessage selection:
                 CompleteSkinSelection(selection);
+                break;
+
+            case UpgradeResultMessage upgrade:
+                CompleteUpgrade(upgrade);
+                break;
+
+            case ErrorMessage error when _upgradeRequest is { } kind
+                && error.Code is ErrorCode.InvalidToken or ErrorCode.NotAuthenticated:
+                CompleteUpgrade(new UpgradeResultMessage(kind, false, 0, error.Message));
                 break;
 
             case ErrorMessage error when _skinRequest is { } number

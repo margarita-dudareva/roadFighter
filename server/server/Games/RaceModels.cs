@@ -10,7 +10,9 @@ internal sealed record RoomPlayer(long UserId, string Login, ClientSession Sessi
 internal sealed record RaceStanding(long UserId, string Login, int Place, int Score, bool Finished, int RaceTimeMs,
     RaceDrivingStats Driving, bool Cooperative = false);
 
-internal readonly record struct RaceDrivingStats(int TrafficHits, int Skids, int LongestCleanDrivingTicks);
+/// <param name="CoinsTotal">Сколько монет было на трассе этого заезда.</param>
+internal readonly record struct RaceDrivingStats(int TrafficHits, int Skids, int LongestCleanDrivingTicks, int CoinsCollected = 0, int CoinsTotal = 0,
+    bool BolideCaught = false);
 
 /// <summary>Сохраняет итоги гонки и начисляет награды.</summary>
 internal interface IRaceResultsRecorder

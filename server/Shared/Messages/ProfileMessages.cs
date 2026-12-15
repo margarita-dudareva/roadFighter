@@ -1,3 +1,4 @@
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Protocol;
 using RoadFighter.Shared.Serialization;
 
@@ -27,6 +28,37 @@ public sealed record SelectSkinMessage(string Token, byte SkinNumber) : IAuthent
     public static SelectSkinMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadByte());
 }
 
+/// <summary>C→S. Купить следующий уровень улучшения машины. Цену и уровень проверяет сервер.</summary>
+public sealed record BuyUpgradeMessage(string Token, UpgradeKind Kind) : IAuthenticatedRequest
+{
+    public PacketType Type => PacketType.BuyUpgrade;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteString(Token);
+        writer.WriteByte((byte)Kind);
+    }
+
+    public static BuyUpgradeMessage Read(ref PayloadReader reader) => new(reader.ReadString(), (UpgradeKind)reader.ReadByte());
+}
+
+/// <summary>S→C. Итог покупки улучшения: удалась ли, уровень после неё и текст для игрока. Перед ним приходит новый Profile.</summary>
+public sealed record UpgradeResultMessage(UpgradeKind Kind, bool Success, byte Level, string Message) : IMessage
+{
+    public PacketType Type => PacketType.UpgradeResult;
+
+    public void Write(PayloadWriter writer)
+    {
+        writer.WriteByte((byte)Kind);
+        writer.WriteBool(Success);
+        writer.WriteByte(Level);
+        writer.WriteString(Message);
+    }
+
+    public static UpgradeResultMessage Read(ref PayloadReader reader) =>
+        new((UpgradeKind)reader.ReadByte(), reader.ReadBool(), reader.ReadByte(), reader.ReadString());
+}
+
 public sealed record SkinSelectionResultMessage(byte SkinNumber, bool Success, string Message) : IMessage
 {
     public PacketType Type => PacketType.SkinSelectionResult;
@@ -51,7 +83,8 @@ public sealed record ProfileMessage(
     int RacesPlayed,
     int Wins,
     IReadOnlyList<InventoryItemInfo> Inventory,
-    IReadOnlyList<AchievementInfo> Achievements) : IMessage
+    IReadOnlyList<AchievementInfo> Achievements,
+    IReadOnlyList<Track> FinishedTracks) : IMessage
 {
     public PacketType Type => PacketType.Profile;
 
@@ -65,6 +98,7 @@ public sealed record ProfileMessage(
         writer.WriteInt32(Wins);
         writer.WriteList(Inventory, static (w, item) => item.Write(w));
         writer.WriteList(Achievements, static (w, item) => item.Write(w));
+        writer.WriteList(FinishedTracks, static (w, track) => w.WriteByte((byte)track));
     }
 
     public static ProfileMessage Read(ref PayloadReader reader) =>
@@ -76,7 +110,8 @@ public sealed record ProfileMessage(
             reader.ReadInt32(),
             reader.ReadInt32(),
             reader.ReadList(InventoryItemInfo.Read),
-            reader.ReadList(AchievementInfo.Read));
+            reader.ReadList(AchievementInfo.Read),
+            reader.ReadList(static (ref PayloadReader r) => (Track)r.ReadByte()));
 }
 
 /// <summary>C→S. Таблица рекордов: лучший результат каждого игрока.</summary>

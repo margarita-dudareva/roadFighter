@@ -86,8 +86,15 @@ public enum PacketType : ushort
     StopWatchingRace = 0x0078,
     RaceWatchStatus = 0x0079,
 
+    // 0x008x — магазин улучшений
+    BuyUpgrade = 0x0080,
+    UpgradeResult = 0x0081,
+
     // 0x01xx — игровой процесс. 0x0100 и 0x0101 (PlayerState / OpponentState) с v6 не используются:
     // клиент шлёт только ввод, а состояние машин считает и рассылает сервер.
     PlayerInput = 0x0102,
     RaceSnapshot = 0x0103,
+    // по UDP: привязка UDP-адреса к сессии (с v12)
+    UdpHello = 0x0104,
+    UdpWelcome = 0x0105,
 }

@@ -30,6 +30,8 @@ public static class MessageSerializer
             PacketType.Pong => PongMessage.Read(ref reader),
 
             PacketType.Echo => EchoMessage.Read(ref reader),
+            PacketType.UdpHello => UdpHelloMessage.Read(ref reader),
+            PacketType.UdpWelcome => UdpWelcomeMessage.Read(ref reader),
             PacketType.Chat => ChatMessage.Read(ref reader),
             PacketType.ChatBroadcast => ChatBroadcastMessage.Read(ref reader),
 
@@ -90,6 +92,9 @@ public static class MessageSerializer
             PacketType.WatchRace => WatchRaceMessage.Read(ref reader),
             PacketType.StopWatchingRace => StopWatchingRaceMessage.Read(ref reader),
             PacketType.RaceWatchStatus => RaceWatchStatusMessage.Read(ref reader),
+
+            PacketType.BuyUpgrade => BuyUpgradeMessage.Read(ref reader),
+            PacketType.UpgradeResult => UpgradeResultMessage.Read(ref reader),
 
             PacketType.PlayerInput => PlayerInputMessage.Read(ref reader),
             PacketType.RaceSnapshot => RaceSnapshotMessage.Read(ref reader),

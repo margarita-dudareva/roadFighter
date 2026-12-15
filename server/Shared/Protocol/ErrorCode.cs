@@ -45,6 +45,10 @@ public enum ErrorCode : ushort
 
     // Чат
     InvalidChatMessage = 40,
+    ChatSpam = 41,
+
+    // Прогресс
+    TrackLocked = 50,
 }
 
 

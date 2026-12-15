@@ -23,6 +23,7 @@ public sealed class ServerConnection : IDisposable
     private PacketConnection? _connection;
     private CancellationTokenSource? _lifetime;
     private TaskCompletionSource<IMessage>? _pendingAuth;
+    private UdpLink? _udp;
 
     public ServerConnection(string host, int port)
     {
@@ -78,6 +79,9 @@ public sealed class ServerConnection : IDisposable
 
     public string Token => Session?.Token ?? string.Empty;
 
+    /// <summary>Ввод и снапшоты заезда сейчас идут по UDP (иначе — по TCP).</summary>
+    public bool UsesUdp => _udp?.IsActive == true;
+
     /// <summary>Сообщение от сервера (кроме служебных Ping и ответа на вход), в потоке интерфейса.</summary>
     public event Action<IMessage>? MessageReceived;
 
@@ -104,6 +108,18 @@ public sealed class ServerConnection : IDisposable
             ? connection.SendAsync(message)
             : throw new InvalidOperationException("Нет соединения с сервером.");
 
+    /// <summary>Частые сообщения заезда (ввод): по UDP, если он работает, иначе по TCP.</summary>
+    public ValueTask SendRealtimeAsync(IMessage message)
+    {
+        if (_udp is { IsActive: true } udp && IsConnected)
+        {
+            udp.Send(message);
+            return ValueTask.CompletedTask;
+        }
+
+        return SendAsync(message);
+    }
+
     public void Dispose() => Close();
 
     private async Task<AuthResult> AuthenticateAsync(IMessage request)
@@ -122,6 +138,7 @@ public sealed class ServerConnection : IDisposable
             {
                 case AuthSuccessMessage success:
                     Session = success;
+                    await OpenUdpAsync(success.Token);
                     return new AuthResult(success, null);
                 case ErrorMessage error:
                     if (error.Code == ErrorCode.TooManyAttempts)
@@ -250,9 +267,31 @@ public sealed class ServerConnection : IDisposable
         }
     }
 
+    /// <summary>UDP — дополнение к TCP: не открылся (или выключен RF_NO_UDP=1) — игра просто идёт по TCP.</summary>
+    private async Task OpenUdpAsync(string token)
+    {
+        _udp?.Dispose();
+        _udp = null;
+        if (Environment.GetEnvironmentVariable("RF_NO_UDP") == "1")
+            return;
+
+        var lifetime = _lifetime;
+        _udp = await UdpLink.OpenAsync(_host, _port, token, message =>
+        {
+            if (message is RaceSnapshotMessage)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(lifetime, _lifetime))
+                        MessageReceived?.Invoke(message);
+                });
+        });
+    }
+
     private void Close()
     {
         Session = null;
+        _udp?.Dispose();
+        _udp = null;
         _lifetime?.Cancel();
         _lifetime?.Dispose();
         _lifetime = null;

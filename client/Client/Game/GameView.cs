@@ -45,6 +45,7 @@ public sealed class GameView : Control
     private readonly HashSet<Key> _pressed = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<(string Text, double Time)> _chat = new();
+    private readonly Lazy<CoinRenderer> _coinRenderer = new(() => new CoinRenderer());
     private ScrollingTrack? _track;
     private DecorRenderer? _decor;
     private ObstacleRenderer? _obstacleRenderer;
@@ -569,7 +570,7 @@ public sealed class GameView : Control
         {
             var (participant, view) = _observedRacers[index];
             using var row = context.PushTransform(Matrix.CreateTranslation(24, index * 75));
-            DrawRaceHud(context, 0, view, participant.Login, layout);
+            DrawRaceHud(context, 0, view, participant.Login, layout, coinsTotal: 0); // в погоне монет нет
         }
 
         var hits = _chaseState?.Hits ?? 0;
@@ -603,16 +604,20 @@ public sealed class GameView : Control
         _track!.Draw(context, offsetX, racer.Distance, racer.Speed);
         _traffic!.DrawMud(context, offsetX, racer.Distance, _world!);
         _decor!.Draw(context, offsetX, racer.Distance, time);
+        _coinRenderer.Value.Draw(context, offsetX, racer.Distance, _world!.Coins, racer.CoinTaken);
         _obstacleRenderer!.Draw(context, offsetX, racer.Distance, _world!.Obstacles, racer.ObstacleX);
         _traffic.DrawTraffic(context, offsetX, racer.Distance, _world, time);
+        _traffic.DrawBolide(context, offsetX, racer.Distance, racer, _world.BolideX);
         _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now, skin);
 
-        DrawRaceHud(context, offsetX, racer, name, _world.Layout);
+        DrawRaceHud(context, offsetX, racer, name, _world.Layout, _world.Coins.Count);
     }
 
-    private static void DrawRaceHud(DrawingContext context, int offsetX, IRacerView racer, string name, TrackLayout layout)
+    private static void DrawRaceHud(DrawingContext context, int offsetX, IRacerView racer, string name, TrackLayout layout,
+        int coinsTotal)
     {
-        const int maxPanelWidth = 104, panelHeight = 72, padding = 6, top = 6;
+        const int maxPanelWidth = 104, padding = 6, top = 6;
+        var panelHeight = coinsTotal > 0 ? 86 : 72;
         const int leftMargin = 6, roadGap = 4;
         var panelWidth = Math.Min(maxPanelWidth, layout.RoadLeft - leftMargin - roadGap);
         var barWidth = panelWidth - 2 * padding;
@@ -644,6 +649,8 @@ public sealed class GameView : Control
 
         var time = Tracks.FormatTime((int)Math.Round(racer.RaceTime * 1000));
         DrawText(context, $"{(finished ? "Финиш" : "Время")} {time}", x, top + (layout.HasWolfChase ? 46 : 53), 11, Brushes.White);
+        if (coinsTotal > 0)
+            DrawText(context, $"Монеты {racer.CoinsCollected}/{coinsTotal}", x, top + 67, 11, Brushes.Gold);
     }
 
     private static void DrawProgressBar(DrawingContext context, Rect bar, float progress)
@@ -683,7 +690,7 @@ public sealed class GameView : Control
     private void DrawResults(DrawingContext context, int screenWidth = TrackConfig.ScreenWidth,
         int screenHeight = TrackConfig.ScreenHeight, string exitHint = "Enter — в лобби", string title = "Итоги заезда")
     {
-        const double width = 300, lineHeight = 18;
+        const double width = 400, lineHeight = 18;
         var height = 50 + _results.Count * lineHeight;
         var left = (screenWidth - width) / 2;
         var top = (screenHeight - height) / 2;

@@ -86,7 +86,7 @@ public sealed class RoomChat
                 Reset();
                 break;
 
-            case ErrorMessage { Code: ErrorCode.InvalidChatMessage } error:
+            case ErrorMessage { Code: ErrorCode.InvalidChatMessage or ErrorCode.ChatSpam } error:
                 NoticeShown?.Invoke(error.Message);
                 break;
         }

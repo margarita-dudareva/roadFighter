@@ -356,7 +356,7 @@ internal sealed class GameSession : IAsyncDisposable
 
                 case RoomStatus.Racing when _race is not null:
                     _race.Step();
-                    BroadcastLocked(BuildSnapshotLocked(), includeSpectators: true);
+                    BroadcastLocked(BuildSnapshotLocked(), includeSpectators: true, realtime: true);
                     if (!_race.IsOver && (_race.Chase is not null || _race.Time < _options.RaceTimeLimit.TotalSeconds))
                     {
                         return null;
@@ -383,7 +383,8 @@ internal sealed class GameSession : IAsyncDisposable
         _race = new RaceSimulation(layout, _seed);
         foreach (var player in _players)
         {
-            _race.AddPlayer(player.UserId, player.Login, CarStats.Base);
+            _race.AddPlayer(player.UserId, player.Login,
+                CarUpgrades.Apply(CarStats.Base, player.Session.User?.Upgrades ?? UpgradeLevels.None));
         }
 
         if (_players.Count < ProtocolConstants.MinPlayersPerRoom)
@@ -434,7 +435,8 @@ internal sealed class GameSession : IAsyncDisposable
             _recordingResults = false;
             BroadcastLocked(new RaceResultsMessage(
                 Id,
-                results ?? standings.Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, 0, s.RaceTimeMs)).ToList()),
+                results ?? standings.Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished, 0, s.RaceTimeMs,
+                    s.Driving.CoinsCollected, s.Driving.CoinsTotal, s.Driving.BolideCaught)).ToList()),
                 includeSpectators: true);
             _spectators.Clear();
             BroadcastStateLocked();
@@ -488,7 +490,8 @@ internal sealed class GameSession : IAsyncDisposable
     }
 
     private static RaceDrivingStats DrivingStats(RaceParticipant participant) =>
-        new(participant.Racer.Hits, participant.Racer.Skids, participant.LongestCleanDrivingTicks);
+        new(participant.Racer.Hits, participant.Racer.Skids, participant.LongestCleanDrivingTicks,
+            participant.Racer.CoinsCollected, participant.Racer.World.Coins.Count, participant.Racer.BolideCaught);
 
     private void SetStatusLocked(RoomStatus status)
     {
@@ -504,16 +507,23 @@ internal sealed class GameSession : IAsyncDisposable
             BuildInfoLocked(),
             _players.Select(p => new RoomPlayerInfo(p.UserId, p.Login, p.UserId == _hostUserId)).ToList()));
 
-    private void BroadcastLocked(IMessage message, bool includeSpectators = false)
+    /// <param name="realtime">Снапшот: по UDP тем, у кого он работает (потерю восполнит следующий тик), остальным — по TCP.</param>
+    private void BroadcastLocked(IMessage message, bool includeSpectators = false, bool realtime = false)
     {
         var packet = MessageSerializer.Serialize(message);
         foreach (var player in _players)
         {
-            player.Session.Send(packet);
+            if (realtime)
+                player.Session.SendRealtime(packet);
+            else
+                player.Session.Send(packet);
         }
 
         if (includeSpectators)
             foreach (var spectator in _spectators)
-                spectator.Send(packet);
+                if (realtime)
+                    spectator.SendRealtime(packet);
+                else
+                    spectator.Send(packet);
     }
 }

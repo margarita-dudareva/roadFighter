@@ -178,6 +178,24 @@ internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
         return new PlayerStats(reader.GetInt32(0), (int)reader.GetInt64(1), (int)reader.GetInt64(2));
     }
 
+    /// <summary>Трассы, на которых игрок хоть раз доехал до финиша (у недоехавших время заезда 0).</summary>
+    public async Task<IReadOnlyList<Track>> GetFinishedTracksAsync(long userId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT DISTINCT track FROM scores WHERE user_id = @id AND race_time_ms > 0 ORDER BY track");
+        command.Parameters.AddWithValue("id", userId);
+        var tracks = new List<Track>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var track = (Track)reader.GetInt16(0);
+            if (Tracks.IsValid(track))
+                tracks.Add(track);
+        }
+
+        return tracks;
+    }
+
     public async Task<bool> HasFinishedAllTracksAsync(long userId, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(

@@ -3,6 +3,8 @@ using System.Net.Sockets;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using RoadFighter.Server.Handlers;
+using RoadFighter.Server.Networking;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Networking;
 using RoadFighter.Shared.Protocol;
@@ -34,6 +36,10 @@ internal sealed class ClientSession : IDisposable
     private int _handshakeCompleted;
     private int _failedLoginAttempts;
     private string? _closeReason;
+    private UdpGateway? _udp;
+    private EndPoint? _udpEndPoint;
+    private long _udpConfirmedAt;
+    private readonly Lock _udpLock = new();
 
     public ClientSession(int id, PacketConnection connection, IMessageHandler handler, ServerOptions options, ILogger logger)
     {
@@ -51,6 +57,9 @@ internal sealed class ClientSession : IDisposable
     }
 
     public int Id { get; }
+
+    /// <summary>Фильтр длины и спама для чатов этого соединения.</summary>
+    public ChatGuard Chat { get; } = new();
 
     public EndPoint? RemoteEndPoint => _connection.RemoteEndPoint;
 
@@ -80,15 +89,99 @@ internal sealed class ClientSession : IDisposable
 
     public void SignIn(AuthenticatedUser user)
     {
+        ResetUdp();
         Volatile.Write(ref _user, user);
         Interlocked.Exchange(ref _failedLoginAttempts, 0);
     }
 
     /// <summary>Сбрасывает вход и возвращает пользователя, который был залогинен.</summary>
-    public AuthenticatedUser? SignOut() => Interlocked.Exchange(ref _user, null);
+    public AuthenticatedUser? SignOut()
+    {
+        ResetUdp();
+        return Interlocked.Exchange(ref _user, null);
+    }
 
-    public void SetSkin(AuthenticatedUser user, byte number) =>
-        Interlocked.CompareExchange(ref _user, user with { SkinNumber = number }, user);
+    /// <summary>
+    /// Клиент прислал UdpHello с верным токеном: дальше ввод может приходить с этого адреса. Снапшоты пойдут по UDP,
+    /// когда клиент подтвердит, что получает датаграммы сервера (<paramref name="confirmed"/>).
+    /// </summary>
+    /// <returns><c>true</c>, если UDP только что заработал в обе стороны (для журнала).</returns>
+    public bool BindUdp(UdpGateway gateway, EndPoint endPoint, bool confirmed)
+    {
+        lock (_udpLock)
+        {
+            if (!endPoint.Equals(_udpEndPoint))
+                _udpConfirmedAt = 0;
+            var wasConfirmed = _udpConfirmedAt != 0;
+            _udp = gateway;
+            _udpEndPoint = endPoint;
+            if (confirmed)
+                _udpConfirmedAt = Environment.TickCount64;
+            return confirmed && !wasConfirmed;
+        }
+    }
+
+    /// <summary>Пришла датаграмма от привязанного адреса — UDP жив.</summary>
+    public void OnUdpReceived(EndPoint endPoint, bool confirmed)
+    {
+        lock (_udpLock)
+        {
+            if (confirmed && endPoint.Equals(_udpEndPoint))
+                _udpConfirmedAt = Environment.TickCount64;
+        }
+    }
+
+    /// <summary>Снапшоты идут по UDP: адрес привязан и подтверждён недавно (иначе — по TCP).</summary>
+    public bool UsesUdp
+    {
+        get
+        {
+            lock (_udpLock)
+                return _udp is not null && _udpConfirmedAt != 0
+                    && Environment.TickCount64 - _udpConfirmedAt < _options.UdpTimeout.TotalMilliseconds;
+        }
+    }
+
+    /// <summary>Частые сообщения заезда (снапшоты): по UDP, если он работает, иначе обычной очередью TCP.</summary>
+    public void SendRealtime(Packet packet)
+    {
+        UdpGateway? udp;
+        EndPoint? endPoint;
+        lock (_udpLock)
+        {
+            udp = _udp;
+            endPoint = _udpEndPoint;
+        }
+
+        if (udp is not null && endPoint is not null && UsesUdp && Datagram.Fits(packet) && !IsClosing)
+            udp.Send(endPoint, packet);
+        else
+            Send(packet);
+    }
+
+    private void ResetUdp()
+    {
+        lock (_udpLock)
+        {
+            _udp = null;
+            _udpEndPoint = null;
+            _udpConfirmedAt = 0;
+        }
+    }
+
+    /// <summary>
+    /// Обновляет скин и улучшения вошедшего пользователя (после покупки или загрузки профиля). Если за это время
+    /// через соединение вошёл другой пользователь, ничего не меняет.
+    /// </summary>
+    public void UpdateLoadout(long userId, byte skinNumber, UpgradeLevels upgrades)
+    {
+        while (Volatile.Read(ref _user) is { } current && current.UserId == userId)
+        {
+            var updated = current with { SkinNumber = skinNumber, Upgrades = upgrades };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _user, updated, current), current))
+                return;
+        }
+    }
 
     /// <summary>Учитывает неудачную попытку входа и возвращает их количество.</summary>
     public int RegisterFailedLogin() => Interlocked.Increment(ref _failedLoginAttempts);

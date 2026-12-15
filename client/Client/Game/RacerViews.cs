@@ -15,6 +15,11 @@ public interface IRacerView
     RacerFlags Flags { get; }
     /// <summary>Положение препятствия для этой машины (пешеходы идут, когда она подъезжает).</summary>
     float ObstacleX(int index);
+    /// <summary>Подобрала ли эта машина монету с данным номером (подобранную не рисуем).</summary>
+    bool CoinTaken(int index);
+    int CoinsCollected { get; }
+    BolidePhase Bolide { get; }
+    float BolideY { get; }
 }
 
 /// <summary>
@@ -57,6 +62,10 @@ public sealed class PredictedRacer : IRacerView
     public float RaceTime => _racer.RaceTime;
     public RacerFlags Flags => _racer.Flags;
     public float ObstacleX(int index) => _racer.ObstacleX(index);
+    public bool CoinTaken(int index) => _racer.CoinTaken(index);
+    public int CoinsCollected => _racer.CoinsCollected;
+    public BolidePhase Bolide => _racer.Bolide;
+    public float BolideY => _racer.BolideY;
 
     /// <summary>Доля пройденного времени до следующего тика (0..1) — для плавной отрисовки.</summary>
     public void SetFrameAlpha(float alpha) => _alpha = Math.Clamp(alpha, 0, 1);
@@ -138,6 +147,10 @@ public sealed class RemoteRacer : IRacerView
     private float[] StartX { get; }
     public float ObstacleX(int index) =>
         _state is { } s && index < s.ObstacleX.Length ? s.ObstacleX[index] : StartX[index];
+    public bool CoinTaken(int index) => _state is { } s && index < s.CoinTaken.Length && s.CoinTaken[index];
+    public int CoinsCollected => _state?.CoinsCollected ?? 0;
+    public BolidePhase Bolide => _state?.Bolide ?? BolidePhase.Waiting;
+    public float BolideY => _state?.BolideY ?? 0;
 
     public void Apply(RacerState state, bool snap = false)
     {

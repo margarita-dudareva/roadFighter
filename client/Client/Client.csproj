@@ -39,6 +39,7 @@
     <AvaloniaResource Include="..\..\assets\categories\road\countryside\track\*.png" Link="Assets\Road\countryside\track\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\countryside\objects\*.png" Link="Assets\Road\countryside\objects\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\countryside\cars\wolf.png" Link="Assets\Road\countryside\cars\wolf.png" />
+    <AvaloniaResource Include="..\..\assets\categories\road\countryside\cars\bolide.png" Link="Assets\Road\countryside\cars\bolide.png" />
     <AvaloniaResource Include="..\..\assets\categories\road\**\objects\obstacles\*.png" Link="Assets\Road\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

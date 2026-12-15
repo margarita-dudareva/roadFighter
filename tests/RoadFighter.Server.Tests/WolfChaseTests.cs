@@ -1,4 +1,5 @@
 using RoadFighter.Server.Tests.Infrastructure;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Server.Tests;
@@ -15,6 +16,10 @@ public class WolfChaseTests
         });
         using var player = await TestClient.ConnectAndRegisterAsync(server, "Alice");
         using var viewer = await TestClient.ConnectAndRegisterAsync(server, "Viewer");
+        // погоня открывается после пяти других трасс; эти заезды попадут в статистику — запоминаем её до погони
+        await RaceHelpers.FinishTracksAsync(server, player);
+        await player.SendAsync(new GetProfileMessage(player.Token));
+        var before = await player.WaitForAsync<ProfileMessage>();
         await player.SendAsync(new CreateRoomMessage(player.Token, "Погоня", 2, false, Track.Countryside));
         await player.WaitForAsync<RoomStateMessage>();
         await player.SendAsync(new StartGameMessage(player.Token));
@@ -40,13 +45,15 @@ public class WolfChaseTests
             Assert.Equivalent(results[0], results[1], strict: true);
             Assert.All(results[0].Results, result => Assert.Equal(!caught, result.Finished));
             var own = Assert.Single(results[0].Results, result => result.UserId == player.UserId);
-            Assert.Equal(caught ? 0 : own.Score / 10, own.CoinsEarned);
+            // за погоню — очки (если не поймали); пойманный по пути болид — отдельный приз в любом случае
+            var bolidePrize = own.BolideCaught ? RaceRules.BolidePrizeCoins : 0;
+            Assert.Equal((caught ? 0 : own.Score / 10) + bolidePrize, own.CoinsEarned);
         }
 
         await player.SendAsync(new GetProfileMessage(player.Token));
         var profile = await player.WaitForAsync<ProfileMessage>();
-        Assert.Equal(caught ? 0 : 1, profile.RacesPlayed);
-        Assert.Equal(0, profile.Wins);
+        Assert.Equal(before.RacesPlayed + (caught ? 0 : 1), profile.RacesPlayed);
+        Assert.Equal(before.Wins, profile.Wins);
     }
 
     private static Task<RaceSnapshotMessage> FinalSnapshot(TestClient client) =>

@@ -1,20 +1,13 @@
 using Npgsql;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Server.Data;
 
+internal enum UpgradePurchase { Bought, MaxLevel, NotEnoughCoins }
+
 internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
 {
-    public async Task<byte> GetEquippedSkinAsync(long userId, CancellationToken cancellationToken)
-    {
-        await using var command = dataSource.CreateCommand(
-            "SELECT item_code FROM inventory WHERE user_id = @id AND item_type = @type AND equipped AND quantity > 0 LIMIT 1");
-        command.Parameters.AddWithValue("id", userId);
-        command.Parameters.AddWithValue("type", (short)ItemType.Skin);
-        var code = await command.ExecuteScalarAsync(cancellationToken) as string;
-        return CarSkins.OrStarter(CarSkins.NumberFor(code));
-    }
-
     /// <summary>Покупка и выбор скина происходят в одной транзакции. Уже купленный скин выбирается бесплатно.</summary>
     public async Task<bool> SelectSkinAsync(long userId, byte number, CancellationToken cancellationToken)
     {
@@ -62,6 +55,85 @@ internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
         await equip.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// Покупка следующего уровня улучшения одной транзакцией: списание цены уровня и запись нового уровня
+    /// (уровень хранится в количестве предмета). Возвращает итог и уровень после покупки.
+    /// </summary>
+    public async Task<(UpgradePurchase Outcome, byte Level)> BuyUpgradeAsync(long userId, UpgradeKind kind, CancellationToken cancellationToken)
+    {
+        var code = CarUpgrades.CodeFor(kind);
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        // Покупки одного игрока выполняются по очереди, даже если пришли с разных соединений.
+        await using var playerLock = new NpgsqlCommand("SELECT id FROM users WHERE id = @id FOR NO KEY UPDATE", connection, transaction);
+        playerLock.Parameters.AddWithValue("id", userId);
+        await playerLock.ExecuteScalarAsync(cancellationToken);
+
+        await using var current = new NpgsqlCommand(
+            "SELECT quantity FROM inventory WHERE user_id = @id AND item_type = @type AND item_code = @code", connection, transaction);
+        current.Parameters.AddWithValue("id", userId);
+        current.Parameters.AddWithValue("type", (short)ItemType.Upgrade);
+        current.Parameters.AddWithValue("code", code);
+        var level = (byte)Math.Clamp(await current.ExecuteScalarAsync(cancellationToken) as int? ?? 0, 0, CarUpgrades.MaxLevel);
+        if (level >= CarUpgrades.MaxLevel)
+            return (UpgradePurchase.MaxLevel, level);
+
+        var next = (byte)(level + 1);
+        await using var debit = new NpgsqlCommand(
+            """
+            UPDATE inventory SET quantity = quantity - @price
+            WHERE user_id = @id AND item_type = @type AND item_code = @code AND quantity >= @price
+            """, connection, transaction);
+        debit.Parameters.AddWithValue("id", userId);
+        debit.Parameters.AddWithValue("type", (short)ItemType.Coins);
+        debit.Parameters.AddWithValue("code", ItemCodes.Coins);
+        debit.Parameters.AddWithValue("price", CarUpgrades.PriceFor(next));
+        if (await debit.ExecuteNonQueryAsync(cancellationToken) == 0)
+            return (UpgradePurchase.NotEnoughCoins, level);
+
+        await using var raise = new NpgsqlCommand(
+            """
+            INSERT INTO inventory (user_id, item_type, item_code, quantity) VALUES (@id, @type, @code, @level)
+            ON CONFLICT (user_id, item_type, item_code) DO UPDATE SET quantity = EXCLUDED.quantity
+            """, connection, transaction);
+        raise.Parameters.AddWithValue("id", userId);
+        raise.Parameters.AddWithValue("type", (short)ItemType.Upgrade);
+        raise.Parameters.AddWithValue("code", code);
+        raise.Parameters.AddWithValue("level", (int)next);
+        await raise.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return (UpgradePurchase.Bought, next);
+    }
+
+    /// <summary>Добавляет болид трассы в коллекцию игрока (если его там ещё нет).</summary>
+    public async Task AddBolideAsync(long userId, Track track, CancellationToken cancellationToken)
+    {
+        if (!BolideCollection.Tracks.Contains(track))
+            return;
+
+        await using var command = dataSource.CreateCommand(
+            """
+            INSERT INTO inventory (user_id, item_type, item_code, quantity) VALUES (@id, @type, @code, 1)
+            ON CONFLICT (user_id, item_type, item_code) DO NOTHING
+            """);
+        command.Parameters.AddWithValue("id", userId);
+        command.Parameters.AddWithValue("type", (short)ItemType.Car);
+        command.Parameters.AddWithValue("code", BolideCollection.CodeFor(track));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Сколько разных болидов в коллекции игрока.</summary>
+    public async Task<int> CountBolidesAsync(long userId, CancellationToken cancellationToken)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT COUNT(*) FROM inventory WHERE user_id = @id AND item_type = @type AND item_code LIKE @prefix AND quantity > 0");
+        command.Parameters.AddWithValue("id", userId);
+        command.Parameters.AddWithValue("type", (short)ItemType.Car);
+        command.Parameters.AddWithValue("prefix", BolideCollection.CodePrefix + "%");
+        return (int)(long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
     }
 
     public async Task<IReadOnlyList<InventoryItemInfo>> ListAsync(long userId, CancellationToken cancellationToken)

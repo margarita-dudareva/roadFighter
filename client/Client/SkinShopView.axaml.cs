@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using RoadFighter.Client.Game;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
@@ -17,11 +18,14 @@ public sealed partial class SkinShopView : UserControl
     private static readonly IBrush SelectBrush = new SolidColorBrush(Color.Parse("#57366E"));
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#FFABAD"));
     private readonly Dictionary<byte, Button> _buttons = [];
+    private readonly Dictionary<UpgradeKind, (Button Buy, TextBlock Level, TextBlock Price)> _upgrades = [];
     private ProfileMessage? _profile;
     private byte? _pendingSkin;
+    private UpgradeKind? _pendingUpgrade;
 
     public event Action? BackRequested;
     public event Action<byte>? SkinRequested;
+    public event Action<UpgradeKind>? UpgradeRequested;
 
     public SkinShopView()
     {
@@ -37,9 +41,11 @@ public sealed partial class SkinShopView : UserControl
             var coin = new Bitmap(stream);
             for (byte number = CarSkins.Starter; number <= CarSkins.Count; number++)
                 Cards.Children.Add(CreateCard(number, coin));
+            foreach (var kind in CarUpgrades.All)
+                UpgradeCards.Children.Add(CreateUpgradeCard(kind, coin));
         }
 
-        if (_pendingSkin is null)
+        if (_pendingSkin is null && _pendingUpgrade is null)
             Status.Text = string.Empty;
         UpdateButtons();
         IsVisible = true;
@@ -53,6 +59,7 @@ public sealed partial class SkinShopView : UserControl
         if (profile is null)
         {
             _pendingSkin = null;
+            _pendingUpgrade = null;
             Status.Text = string.Empty;
         }
         UpdateButtons();
@@ -67,6 +74,82 @@ public sealed partial class SkinShopView : UserControl
         Status.Foreground = result.Success ? Brushes.White : ErrorBrush;
         Status.Text = result.Message;
         UpdateButtons();
+    }
+
+    public void FinishUpgrade(UpgradeResultMessage result)
+    {
+        if (_pendingUpgrade != result.Kind)
+            return;
+
+        _pendingUpgrade = null;
+        Status.Foreground = result.Success ? Brushes.White : ErrorBrush;
+        Status.Text = result.Message;
+        UpdateButtons();
+    }
+
+    private Border CreateUpgradeCard(UpgradeKind kind, Bitmap coin)
+    {
+        var effect = kind switch
+        {
+            UpgradeKind.MaxSpeed => $"+{CarUpgrades.SpeedPerLevel:P0} к максимальной скорости за уровень",
+            UpgradeKind.Acceleration => $"+{CarUpgrades.AccelerationPerLevel:P0} к разгону за уровень",
+            _ => $"+{CarUpgrades.HandlingPerLevel:P0} к скорости поворота за уровень",
+        };
+        var level = new TextBlock { FontSize = 22, Foreground = Brushes.White };
+        var priceText = new TextBlock { FontSize = 24, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        var price = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { priceText, new Image { Source = coin, Width = 27, Height = 27, VerticalAlignment = VerticalAlignment.Center } },
+        };
+        var buy = new Button
+        {
+            Content = "Купить",
+            FontSize = 23,
+            MinWidth = 120,
+            Background = SelectBrush,
+            Foreground = Brushes.White,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        buy.Click += (_, _) =>
+        {
+            _pendingUpgrade = kind;
+            Status.Foreground = Brushes.White;
+            Status.Text = "Покупаем улучшение…";
+            UpdateButtons();
+            UpgradeRequested?.Invoke(kind);
+        };
+        _upgrades.Add(kind, (buy, level, priceText));
+
+        var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Grid.SetColumn(buy, 1);
+        footer.Children.Add(price);
+        footer.Children.Add(buy);
+
+        return new Border
+        {
+            Margin = new Thickness(10),
+            Padding = new Thickness(18, 12, 18, 14),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(4),
+            BorderBrush = FrameBrush,
+            Background = CardBrush,
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new TextBlock { Text = CarUpgrades.NameFor(kind), FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White },
+                    new TextBlock { Text = effect, FontSize = 18, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap },
+                    level,
+                    footer,
+                },
+            },
+        };
     }
 
     private Border CreateCard(byte number, Bitmap coin)
@@ -142,6 +225,19 @@ public sealed partial class SkinShopView : UserControl
     private void UpdateButtons()
     {
         var items = _profile?.Inventory ?? [];
+        var levels = CarUpgrades.LevelsFrom(items);
+        foreach (var (kind, (buy, levelText, priceText)) in _upgrades)
+        {
+            var level = levels[kind];
+            var maxed = level >= CarUpgrades.MaxLevel;
+            var cost = maxed ? 0 : CarUpgrades.PriceFor((byte)(level + 1));
+            levelText.Text = $"Уровень {level} из {CarUpgrades.MaxLevel}";
+            priceText.Text = maxed ? "—" : cost.ToString("N0");
+            buy.Content = maxed ? "Максимум" : "Купить";
+            buy.IsEnabled = _profile is not null && _pendingUpgrade is null && _pendingSkin is null && !maxed && _profile.Coins >= cost;
+            ToolTip.SetTip(buy, _profile is not null && !maxed && _profile.Coins < cost ? "Недостаточно монет" : null);
+        }
+
         var selected = CarSkins.EquippedNumber(items);
         var owned = items.Where(item => item.Type == ItemType.Skin && item.Quantity > 0)
             .Select(item => CarSkins.NumberFor(item.Code)).ToHashSet();
@@ -151,7 +247,7 @@ public sealed partial class SkinShopView : UserControl
             var equipped = number == selected;
             var purchased = owned.Contains(number);
             button.Content = equipped ? "Выбран" : purchased ? "Выбрать" : "Купить";
-            button.IsEnabled = _profile is not null && _pendingSkin is null && !equipped
+            button.IsEnabled = _profile is not null && _pendingSkin is null && _pendingUpgrade is null && !equipped
                 && (purchased || _profile.Coins >= CarSkins.Price);
             ToolTip.SetTip(button, _profile is not null && !purchased && _profile.Coins < CarSkins.Price
                 ? "Недостаточно монет" : null);

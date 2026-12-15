@@ -6,6 +6,7 @@ internal sealed class ForestTrackProfile : TrackProfile
 {
     private const int RoadRight = 194;
     private const int PlayerStartX = 177;
+    private const int OncomingX = 143;
     private const int TreeHeight = 48;
     private const int BushHeight = 26;
 
@@ -15,6 +16,7 @@ internal sealed class ForestTrackProfile : TrackProfile
     public override TrackAppearance Appearance => new()
     {
         Theme = "forest",
+        BolideFacesUp = false, // этот же спрайт в потоке машин стоит с FacesUp = false
         EndTileRoadEdges = (269f, 384f),
         DecorTextures =
         [
@@ -30,7 +32,7 @@ internal sealed class ForestTrackProfile : TrackProfile
         ],
         TrafficTextures = [new("mersedes.png", true), new("quadbike.png", true)],
         MudTheme = "suburbs",
-        ObstacleTextures = ["forest/cars/loggingtruck.png"],
+        ObstacleTextures = ["forest/cars/loggingtruck.png", "forest/objects/beam.png"],
     };
 
     internal override TrackLayout CreateLayout(Track track, int trackPieces) => new()
@@ -43,11 +45,16 @@ internal sealed class ForestTrackProfile : TrackProfile
         FinishStripeY = 18,
         Lanes =
         [
-            new(143, RaceRules.OncomingLaneSpeed, RaceRules.OncomingTrafficChance, RaceRules.FirstOncomingTrafficPiece),
+            new(OncomingX, RaceRules.OncomingLaneSpeed, RaceRules.OncomingTrafficChance, RaceRules.FirstOncomingTrafficPiece),
             new(PlayerStartX, RaceRules.SlowLaneSpeed, RaceRules.ForwardTrafficChance, RaceRules.FirstForwardTrafficPiece),
         ],
         TrafficSprites = [new(21, 40), new(19, 27)],
-        // Лесовоз занимает половину правой полосы, часть спрайта на обочине.
-        Obstacles = [new(new SpriteSize(22, 94), 5, [new(RoadRight - 6)], SpinsCar: true)],
+        // Лесовоз занимает половину правой полосы, часть спрайта на обочине. Упавшее бревно перекрывает
+        // одну полосу — их объезжают, удар закручивает машину.
+        Obstacles =
+        [
+            new(new SpriteSize(22, 94), 5, [new(RoadRight - 6)], SpinsCar: true),
+            new(new SpriteSize(32, 16), 3, [new(OncomingX), new(PlayerStartX)], SpinsCar: true),
+        ],
     };
 }

@@ -2,6 +2,9 @@ using RoadFighter.Shared.Serialization;
 
 namespace RoadFighter.Shared.Game;
 
+/// <summary>Болид машины: ещё не появился, едет по трассе, уехал, пойман этой машиной.</summary>
+public enum BolidePhase : byte { Waiting = 0, Racing = 1, Gone = 2, Caught = 3 }
+
 /// <summary>Что сейчас происходит с машиной — по этим флагам её рисуют.</summary>
 [Flags]
 public enum RacerFlags : byte
@@ -69,10 +72,12 @@ public sealed class Racer
     private readonly List<MudPatch> _mud = new();
     private readonly float[] _obstacleX;
     private readonly bool[] _obstacleHit;
+    private readonly bool[] _coinTaken;
     private float _velX;
     private float _slowdownRemaining;
     private int _skidDir;
     private int _lastMudId;
+    private float _bolideY;
 
     public Racer(RaceWorld world, CarStats stats)
     {
@@ -80,6 +85,7 @@ public sealed class Racer
         Stats = stats;
         _obstacleX = new float[world.Obstacles.Count];
         _obstacleHit = new bool[world.Obstacles.Count];
+        _coinTaken = new bool[world.Coins.Count];
         Reset();
     }
 
@@ -97,6 +103,13 @@ public sealed class Racer
     public int Hits { get; private set; }
     /// <summary>Заносы на грязи.</summary>
     public int Skids { get; private set; }
+    /// <summary>Подобранные монеты (каждая машина собирает свои).</summary>
+    public int CoinsCollected { get; private set; }
+    /// <summary>Болид этой машины: появляется один раз за заезд, касание — приз.</summary>
+    public BolidePhase Bolide { get; private set; }
+    /// <summary>Мировая Y нижнего края болида (пока он едет).</summary>
+    public float BolideY => _bolideY;
+    public bool BolideCaught => Bolide == BolidePhase.Caught;
     public float SpinTime { get; private set; }
     public float SkidTime { get; private set; }
     public float BlinkTime { get; private set; }
@@ -127,6 +140,9 @@ public sealed class Racer
     /// <summary>Положение препятствия <paramref name="index"/> для этой машины: пешеходы идут, когда она подъезжает.</summary>
     public float ObstacleX(int index) => _obstacleX[index];
 
+    /// <summary>Подобрала ли эта машина монету <paramref name="index"/> из <see cref="RaceWorld.Coins"/>.</summary>
+    public bool CoinTaken(int index) => _coinTaken[index];
+
     public void Reset()
     {
         Distance = RaceRules.StartDistance;
@@ -134,7 +150,10 @@ public sealed class Racer
         CarX = _world.Layout.PlayerStartX;
         Finished = false;
         RaceTime = 0;
-        Hits = Skids = 0;
+        Hits = Skids = CoinsCollected = 0;
+        Array.Clear(_coinTaken);
+        Bolide = BolidePhase.Waiting;
+        _bolideY = 0;
         SpinTime = SkidTime = BlinkTime = 0;
         _velX = 0;
         _slowdownRemaining = 0;
@@ -205,6 +224,8 @@ public sealed class Racer
         HitObstacles(previousX, previousDistance);
         HitTraffic(time);
         HitMud();
+        PickCoins(previousDistance);
+        MoveBolide();
 
         if (!_world.Layout.HasWolfChase && Distance >= _world.Layout.FinishDistance)
             Finish();
@@ -217,7 +238,7 @@ public sealed class Racer
     public RacerState Capture() => new(
         Distance, Speed, CarX, _velX, RaceTime, SpinTime, SkidTime, BlinkTime, _slowdownRemaining,
         (sbyte)_skidDir, _lastMudId, Hits, Skids, Finished,
-        (float[])_obstacleX.Clone(), (bool[])_obstacleHit.Clone());
+        (float[])_obstacleX.Clone(), (bool[])_obstacleHit.Clone(), (bool[])_coinTaken.Clone(), Bolide, _bolideY);
 
     /// <summary>Ставит машину в присланное сервером состояние (для сверки предсказания).</summary>
     public void Restore(RacerState s)
@@ -240,6 +261,16 @@ public sealed class Racer
         {
             _obstacleX[i] = s.ObstacleX[i];
             _obstacleHit[i] = s.ObstacleHit[i];
+        }
+
+        Bolide = s.Bolide;
+        _bolideY = s.BolideY;
+        CoinsCollected = 0;
+        for (var i = 0; i < _coinTaken.Length; i++)
+        {
+            _coinTaken[i] = i < s.CoinTaken.Length && s.CoinTaken[i];
+            if (_coinTaken[i])
+                CoinsCollected++;
         }
     }
 
@@ -415,6 +446,74 @@ public sealed class Racer
         }
     }
 
+    /// <summary>
+    /// Подбор монет: машина берёт монету, если её корпус прошёл по монете за этот тик (с учётом пути за тик —
+    /// на большой скорости машина проезжает больше, чем высота монеты).
+    /// </summary>
+    private void PickCoins(float previousDistance)
+    {
+        var coins = _world.Coins;
+        if (coins.Count == 0)
+            return;
+
+        float left = CarX - RaceRules.CarWidth / 2f, right = CarX + RaceRules.CarWidth / 2f;
+        var bottom = RaceRules.CarBottom(Math.Min(previousDistance, Distance));
+        var top = CarBottom + RaceRules.CarHeight;
+        for (var i = FirstCoinAbove(bottom - RaceRules.CoinSize); i < coins.Count && coins[i].WorldY <= top; i++)
+        {
+            var coin = coins[i];
+            if (_coinTaken[i] || coin.X + RaceRules.CoinSize / 2f <= left || coin.X - RaceRules.CoinSize / 2f >= right)
+                continue;
+
+            _coinTaken[i] = true;
+            CoinsCollected++;
+        }
+    }
+
+    /// <summary>
+    /// Болид появляется сзади, сразу под нижним краем экрана, когда время заезда машины доходит до
+    /// <see cref="RaceWorld.BolideSpawnTime"/>, и едет вверх быстрее любой машины. Коснулась его машина — приз;
+    /// болид обогнал и ушёл за верх экрана — больше не появится.
+    /// </summary>
+    private void MoveBolide()
+    {
+        if (Bolide == BolidePhase.Waiting && RaceTime >= _world.BolideSpawnTime)
+        {
+            Bolide = BolidePhase.Racing;
+            _bolideY = Distance - RaceRules.BolideHeight;
+        }
+
+        if (Bolide != BolidePhase.Racing)
+            return;
+
+        _bolideY += RaceRules.BolideSpeed * Dt;
+        if (_bolideY > Distance + RaceRules.ScreenHeight + RaceRules.BolideHeight)
+        {
+            Bolide = BolidePhase.Gone;
+            return;
+        }
+
+        const float inset = RaceRules.HitboxInset;
+        var overlapX = Math.Abs(CarX - _world.BolideX) < (RaceRules.CarWidth + RaceRules.BolideWidth) / 2f - inset;
+        var overlapY = _bolideY < CarBottom + RaceRules.CarHeight - inset && CarBottom + inset < _bolideY + RaceRules.BolideHeight;
+        if (overlapX && overlapY)
+            Bolide = BolidePhase.Caught;
+    }
+
+    /// <summary>Индекс первой монеты с WorldY не ниже <paramref name="worldY"/> (монеты отсортированы по WorldY).</summary>
+    private int FirstCoinAbove(float worldY)
+    {
+        var coins = _world.Coins;
+        int lo = 0, hi = coins.Count;
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (coins[mid].WorldY < worldY) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
     private void StartSkid(float centerX)
     {
         _skidDir = CarX >= centerX ? 1 : -1;
@@ -429,8 +528,10 @@ public sealed record RacerState(
     float Distance, float Speed, float CarX, float VelX, float RaceTime,
     float SpinTime, float SkidTime, float BlinkTime, float SlowdownRemaining,
     sbyte SkidDir, int LastMudId, int Hits, int Skids, bool Finished,
-    float[] ObstacleX, bool[] ObstacleHit)
+    float[] ObstacleX, bool[] ObstacleHit, bool[] CoinTaken, BolidePhase Bolide = BolidePhase.Waiting, float BolideY = 0)
 {
+    public int CoinsCollected => CoinTaken.Count(taken => taken);
+
     public RacerFlags Flags =>
         (SpinTime > 0 ? RacerFlags.Spinning : 0)
         | (SkidTime > 0 ? RacerFlags.Skidding : 0)
@@ -452,6 +553,20 @@ public sealed record RacerState(
             writer.WriteSingle(ObstacleX[i]);
             writer.WriteBool(ObstacleHit[i]);
         }
+
+        // взятые монеты — битами: uint16 количество монет, затем ceil(n/8) байт, младший бит — монета с меньшим номером
+        writer.WriteUInt16((ushort)CoinTaken.Length);
+        for (var i = 0; i < CoinTaken.Length; i += 8)
+        {
+            byte bits = 0;
+            for (var bit = 0; bit < 8 && i + bit < CoinTaken.Length; bit++)
+                if (CoinTaken[i + bit])
+                    bits |= (byte)(1 << bit);
+            writer.WriteByte(bits);
+        }
+
+        writer.WriteByte((byte)Bolide);
+        writer.WriteSingle(BolideY);
     }
 
     public static RacerState Read(ref PayloadReader reader)
@@ -473,8 +588,19 @@ public sealed record RacerState(
             obstacleHit[i] = reader.ReadBool();
         }
 
+        var coins = new bool[reader.ReadUInt16()];
+        for (var i = 0; i < coins.Length; i += 8)
+        {
+            var bits = reader.ReadByte();
+            for (var bit = 0; bit < 8 && i + bit < coins.Length; bit++)
+                coins[i + bit] = (bits & (1 << bit)) != 0;
+        }
+
+        var bolide = (BolidePhase)reader.ReadByte();
+        var bolideY = reader.ReadSingle();
+
         return new RacerState(
             floats[0], floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7], floats[8],
-            skidDir, lastMud, hits, skids, finished, obstacleX, obstacleHit);
+            skidDir, lastMud, hits, skids, finished, obstacleX, obstacleHit, coins, bolide, bolideY);
     }
 }

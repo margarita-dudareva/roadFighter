@@ -1,6 +1,7 @@
 using RoadFighter.Server.Data;
 using RoadFighter.Server.Security;
 using RoadFighter.Server.Sessions;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Server.Handlers;
@@ -18,9 +19,10 @@ internal sealed class ProfileHandler(
     {
         var stats = await scores.GetStatsAsync(user.UserId, cancellationToken);
         var items = await inventory.ListAsync(user.UserId, cancellationToken);
-        session.SetSkin(user, CarSkins.EquippedNumber(items));
+        session.UpdateLoadout(user.UserId, CarSkins.EquippedNumber(items), CarUpgrades.LevelsFrom(items));
         var unlocked = await achievements.ListAsync(user.UserId, cancellationToken);
         var coins = items.Where(i => i.Type == ItemType.Coins).Sum(i => i.Quantity);
+        var finishedTracks = await scores.GetFinishedTracksAsync(user.UserId, cancellationToken);
 
         session.Send(new ProfileMessage(
             user.UserId,
@@ -30,7 +32,8 @@ internal sealed class ProfileHandler(
             stats.RacesPlayed,
             stats.Wins,
             items,
-            unlocked));
+            unlocked,
+            finishedTracks));
     }
 
     public async ValueTask HandleSelectSkinAsync(ClientSession session, AuthenticatedUser user, SelectSkinMessage message,
@@ -52,6 +55,28 @@ internal sealed class ProfileHandler(
 
         await HandleGetProfileAsync(session, user, cancellationToken);
         session.Send(new SkinSelectionResultMessage(number, true, "Скин выбран."));
+    }
+
+    public async ValueTask HandleBuyUpgradeAsync(ClientSession session, AuthenticatedUser user, BuyUpgradeMessage message,
+        CancellationToken cancellationToken)
+    {
+        var kind = message.Kind;
+        if (!CarUpgrades.IsValid(kind))
+        {
+            session.Send(new UpgradeResultMessage(kind, false, 0, "Такого улучшения нет."));
+            return;
+        }
+
+        var (outcome, level) = await inventory.BuyUpgradeAsync(user.UserId, kind, cancellationToken);
+        // Новый профиль (монеты, уровни) приходит раньше ответа — и обновляет машину для следующих заездов.
+        await HandleGetProfileAsync(session, user, cancellationToken);
+        session.Send(outcome switch
+        {
+            UpgradePurchase.Bought => new UpgradeResultMessage(kind, true, level,
+                $"{CarUpgrades.NameFor(kind)}: уровень {level} из {CarUpgrades.MaxLevel}."),
+            UpgradePurchase.MaxLevel => new UpgradeResultMessage(kind, false, level, "Улучшение уже на максимальном уровне."),
+            _ => new UpgradeResultMessage(kind, false, level, "Недостаточно монет."),
+        });
     }
 
     public async ValueTask HandleGetTrackRecordsAsync(ClientSession session, CancellationToken cancellationToken)

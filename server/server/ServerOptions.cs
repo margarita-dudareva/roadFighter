@@ -37,6 +37,12 @@ public sealed class ServerOptions
     /// </summary>
     public int SendQueueCapacity { get; set; } = 1024;
 
+    /// <summary>Слушать UDP на том же порту: ввод и снапшоты заезда идут датаграммами, если UDP доходит.</summary>
+    public bool UdpEnabled { get; set; } = true;
+
+    /// <summary>Сколько UDP может молчать, прежде чем снапшоты снова пойдут по TCP.</summary>
+    public TimeSpan UdpTimeout { get; set; } = TimeSpan.FromSeconds(3);
+
     public IPAddress ParseBindAddress() =>
         IPAddress.TryParse(BindAddress, out var address)
             ? address

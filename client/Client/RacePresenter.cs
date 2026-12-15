@@ -18,6 +18,7 @@ public sealed class RacePresenter
     private Track _roomTrack = Track.Suburbs;
     private int _gameRoomId;
     private int _watchRoomId;
+    private int _lastSnapshotTick = -1;
 
     public RacePresenter(ServerConnection server, GameView game, RoomChat chat)
     {
@@ -26,7 +27,7 @@ public sealed class RacePresenter
 
         _server.MessageReceived += OnMessage;
         // клиент сообщает только ввод; где машина, финиш и время — решает сервер
-        _game.InputsReady += (firstSeq, inputs) => Send(new PlayerInputMessage(_server.Token, firstSeq, inputs));
+        _game.InputsReady += (firstSeq, inputs) => SendRealtime(new PlayerInputMessage(_server.Token, firstSeq, inputs));
         _game.CloseRequested += Close;
         chat.MessageAdded += message => _game.AddChatLine($"{message.SenderLogin}: {message.Text}");
         chat.NoticeShown += text => _game.AddChatLine(text);
@@ -106,6 +107,7 @@ public sealed class RacePresenter
                 break;
 
             case RaceStartedMessage started:
+                _lastSnapshotTick = -1;
                 var myId = _server.Session?.UserId ?? 0;
                 if (started.Participants.Any(p => p.UserId == myId))
                 {
@@ -124,6 +126,10 @@ public sealed class RacePresenter
                 break;
 
             case RaceSnapshotMessage snapshot when snapshot.RoomId == _gameRoomId:
+                // снапшоты приходят по UDP и TCP (при переключении — оба сразу): устаревший по тику не нужен
+                if (snapshot.Tick <= _lastSnapshotTick)
+                    break;
+                _lastSnapshotTick = snapshot.Tick;
                 _game.ApplySnapshot(snapshot);
                 break;
 
@@ -166,7 +172,21 @@ public sealed class RacePresenter
     }
 
     private static string FormatResult(RaceResultEntry r, bool cooperative) =>
-        $"{(cooperative ? "" : $"{r.Place}. ")}{r.Login}   {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "не доехал")}   +{r.CoinsEarned} монет";
+        $"{(cooperative ? "" : $"{r.Place}. ")}{r.Login}   {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "не доехал")}   " +
+        (r.CoinsTotal > 0 ? $"монеты {r.CoinsCollected}/{r.CoinsTotal}   " : "") + (r.BolideCaught ? "болид!   " : "")
+        + $"+{r.CoinsEarned} на счёт";
+
+    private async void SendRealtime(IMessage message)
+    {
+        try
+        {
+            await _server.SendRealtimeAsync(message);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
+        {
+            // соединение потеряно — LobbyWindow получит Disconnected и закроет поле
+        }
+    }
 
     private async void Send(IMessage message)
     {

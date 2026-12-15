@@ -41,9 +41,17 @@ internal sealed class ConnectionHandler(
         logger.LogDebug("Клиент {Session}: RTT {Rtt} мс", session, session.LastRttMs);
     }
 
-    public void HandleChat(AuthenticatedUser user, ChatMessage chat)
+    /// <summary>Общий чат лобби: всем вошедшим игрокам, после фильтра длины и спама.</summary>
+    public void HandleChat(ClientSession session, AuthenticatedUser user, ChatMessage chat)
     {
-        logger.LogInformation("Чат {Login}: {Text}", user.Login, chat.Text);
-        sessions.BroadcastToAuthenticated(new ChatBroadcastMessage(user.UserId, user.Login, chat.Text));
+        var text = ChatGuard.Clean(chat.Text);
+        if (session.Chat.Check(ChatChannel.Lobby, text) is { } rejected)
+        {
+            session.Send(rejected.ToMessage());
+            return;
+        }
+
+        logger.LogInformation("Чат {Login}: {Text}", user.Login, text);
+        sessions.BroadcastToAuthenticated(new ChatBroadcastMessage(user.UserId, user.Login, text));
     }
 }

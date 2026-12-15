@@ -52,6 +52,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<ProfileHandler>();
         services.AddSingleton<FriendsHandler>();
         services.AddSingleton<LobbyHandler>();
+        services.AddSingleton<UdpGateway>();
         services.AddSingleton<IMessageHandler, MessageRouter>();
 
         services.AddSingleton<TcpServer>();

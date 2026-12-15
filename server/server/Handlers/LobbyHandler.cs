@@ -1,4 +1,5 @@
 using RoadFighter.Server.Common;
+using RoadFighter.Server.Data;
 using RoadFighter.Server.Games;
 using RoadFighter.Server.Sessions;
 using RoadFighter.Shared.Messages;
@@ -7,7 +8,7 @@ using RoadFighter.Shared.Protocol;
 namespace RoadFighter.Server.Handlers;
 
 /// <summary>Лобби: список комнат, создание/вход/выход, быстрый поиск, чат комнаты, старт гонки и ввод игроков.</summary>
-internal sealed class LobbyHandler(GameManager games)
+internal sealed class LobbyHandler(GameManager games, ScoreRepository scores)
 {
     public void HandleListRooms(ClientSession session) =>
         session.Send(new RoomListMessage(games.ListPublicRooms()));
@@ -21,8 +22,15 @@ internal sealed class LobbyHandler(GameManager games)
     public void HandleStopWatchingRace(ClientSession session, StopWatchingRaceMessage message) =>
         games.StopWatching(session, message.RoomId);
 
-    public void HandleCreateRoom(ClientSession session, AuthenticatedUser user, CreateRoomMessage message)
+    public async ValueTask HandleCreateRoomAsync(ClientSession session, AuthenticatedUser user, CreateRoomMessage message,
+        CancellationToken cancellationToken)
     {
+        if (await TrackLockedAsync(user, message.Track, cancellationToken) is { } locked)
+        {
+            session.Send(locked.ToMessage());
+            return;
+        }
+
         // При успехе игрок получит RoomState от самой комнаты.
         var result = games.CreateRoom(Player(session, user), message.Name, message.MaxPlayers, message.IsPrivate, message.Track);
         SendIfError(session, result.Error);
@@ -42,8 +50,15 @@ internal sealed class LobbyHandler(GameManager games)
             : new AckMessage(PacketType.KickFromRoom, "Игрок удалён из команды."));
     }
 
-    public void HandleQuickMatch(ClientSession session, AuthenticatedUser user, QuickMatchMessage message)
+    public async ValueTask HandleQuickMatchAsync(ClientSession session, AuthenticatedUser user, QuickMatchMessage message,
+        CancellationToken cancellationToken)
     {
+        if (await TrackLockedAsync(user, message.Track, cancellationToken) is { } locked)
+        {
+            session.Send(locked.ToMessage());
+            return;
+        }
+
         var result = games.EnqueueQuickMatch(Player(session, user), message.Track);
         if (result.Error is { } error)
         {
@@ -66,8 +81,15 @@ internal sealed class LobbyHandler(GameManager games)
         SendIfError(session, room is null ? NotInRoom() : room.StartCountdown(user.UserId));
     }
 
-    public void HandleSetRoomTrack(ClientSession session, AuthenticatedUser user, SetRoomTrackMessage message)
+    public async ValueTask HandleSetRoomTrackAsync(ClientSession session, AuthenticatedUser user, SetRoomTrackMessage message,
+        CancellationToken cancellationToken)
     {
+        if (await TrackLockedAsync(user, message.Track, cancellationToken) is { } locked)
+        {
+            session.Send(locked.ToMessage());
+            return;
+        }
+
         var room = games.GetRoomOf(user.UserId);
         SendIfError(session, room is null ? NotInRoom() : room.SetTrack(user.UserId, message.Track));
     }
@@ -78,16 +100,31 @@ internal sealed class LobbyHandler(GameManager games)
 
     public void HandleRoomChat(ClientSession session, AuthenticatedUser user, RoomChatMessage message)
     {
-        // Переводы строк и прочие управляющие символы — в пробелы: сообщение показывается одной строкой.
-        var text = new string(message.Text.Select(c => char.IsControl(c) ? ' ' : c).ToArray()).Trim();
-        if (text.Length is 0 or > ProtocolConstants.MaxChatLength)
+        var text = ChatGuard.Clean(message.Text);
+        var room = games.GetRoomOf(user.UserId);
+        if (room is not null && session.Chat.Check(ChatChannel.Room, text) is { } rejected)
         {
-            session.Send(new ErrorMessage(ErrorCode.InvalidChatMessage, $"Сообщение — от 1 до {ProtocolConstants.MaxChatLength} символов."));
+            session.Send(rejected.ToMessage());
             return;
         }
 
-        var room = games.GetRoomOf(user.UserId);
         SendIfError(session, room is null ? NotInRoom() : room.Chat(user.UserId, user.Login, text));
+    }
+
+    /// <summary>
+    /// «Сельскую местность» выбирает (создаёт комнату, ставит трассу, ищет соперника) только тот, кто прошёл
+    /// <see cref="Tracks.CountrysideUnlockTracks"/> других трасс. Войти в такую комнату к другу можно и без этого.
+    /// </summary>
+    private async ValueTask<OperationError?> TrackLockedAsync(AuthenticatedUser user, Track track, CancellationToken cancellationToken)
+    {
+        if (track != Track.Countryside)
+            return null;
+
+        var left = Tracks.TracksLeftToUnlock(await scores.GetFinishedTracksAsync(user.UserId, cancellationToken));
+        return left == 0
+            ? null
+            : new OperationError(ErrorCode.TrackLocked,
+                $"«{Tracks.Name(Track.Countryside)}» откроется после финиша на {Tracks.CountrysideUnlockTracks} других трассах — осталось {left}.");
     }
 
     private static RoomPlayer Player(ClientSession session, AuthenticatedUser user) => new(user.UserId, user.Login, session);

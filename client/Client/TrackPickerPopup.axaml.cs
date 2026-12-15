@@ -16,6 +16,7 @@ public sealed partial class TrackPickerPopup : UserControl
     private static readonly IBrush SelectedBrush = new SolidColorBrush(Color.Parse("#4A784B"));
     private readonly Dictionary<Track, Button> _cards = [];
     private readonly Dictionary<Track, Bitmap> _previews = [];
+    private readonly Dictionary<Track, (Border Overlay, TextBlock Text)> _locks = [];
 
     public TrackPickerPopup()
     {
@@ -44,10 +45,21 @@ public sealed partial class TrackPickerPopup : UserControl
 
     public Bitmap? PreviewFor(Track track) => _previews.GetValueOrDefault(track);
 
-    public void Open(Track selected)
+    /// <summary>Показывает окно. Замок «Сельской местности» — по пройденным трассам (сервер проверяет то же самое).</summary>
+    public void Open(Track selected, IReadOnlyCollection<Track> finished)
     {
         foreach (var (track, card) in _cards)
+        {
             card.BorderBrush = track == selected ? SelectedBrush : Brushes.Transparent;
+            if (!_locks.TryGetValue(track, out var trackLock))
+                continue;
+
+            var left = Tracks.TracksLeftToUnlock(finished);
+            var locked = !Tracks.IsUnlocked(track, finished);
+            trackLock.Overlay.IsVisible = locked;
+            trackLock.Text.Text = $"Закрыто\nпройдите ещё {left} {TracksWord(left)}";
+            card.IsEnabled = TrackProfiles.IsAvailable(track) && !locked;
+        }
 
         IsVisible = true;
         if (_cards.TryGetValue(selected, out var current) && current.IsEnabled)
@@ -80,6 +92,30 @@ public sealed partial class TrackPickerPopup : UserControl
             };
         }
 
+        var picture = new Grid();
+        picture.Children.Add(artwork);
+        if (track == Track.Countryside)
+        {
+            // Замок поверх картинки: виден, пока не пройдено нужное число других трасс.
+            var lockText = new TextBlock
+            {
+                FontSize = 26,
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var overlay = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)),
+                Child = lockText,
+                IsVisible = false
+            };
+            picture.Children.Add(overlay);
+            _locks.Add(track, (overlay, lockText));
+        }
+
         var content = new StackPanel { Spacing = 19 };
         content.Children.Add(new Border
         {
@@ -87,7 +123,7 @@ public sealed partial class TrackPickerPopup : UserControl
             Height = 174,
             ClipToBounds = true,
             Background = PlaceholderBrush,
-            Child = artwork
+            Child = picture
         });
         content.Children.Add(new TextBlock
         {
@@ -115,4 +151,12 @@ public sealed partial class TrackPickerPopup : UserControl
         button.Click += (_, _) => TrackSelected?.Invoke(track);
         return button;
     }
+
+    private static string TracksWord(int count) =>
+        (count % 10, count % 100) switch
+        {
+            (1, not 11) => "трассу",
+            (2 or 3 or 4, not (12 or 13 or 14)) => "трассы",
+            _ => "трасс",
+        };
 }

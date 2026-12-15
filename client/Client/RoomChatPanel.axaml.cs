@@ -3,30 +3,80 @@ using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
-using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
 
-/// <summary>Панель чата команды в лобби: история сообщений комнаты и строка ввода.</summary>
+/// <summary>
+/// Панель чата в лобби: вкладка «Команда» (чат комнаты, есть только когда в комнате кто-то ещё) и «Общий»
+/// (все вошедшие игроки). Строка ввода пишет в открытую вкладку.
+/// </summary>
 public sealed partial class RoomChatPanel : UserControl
 {
     private static readonly IBrush NoticeBrush = new SolidColorBrush(Color.Parse("#FFABAD"));
+    private static readonly IBrush MineBrush = new SolidColorBrush(Color.Parse("#B4E6A7"));
+    private static readonly IBrush ActiveTabBrush = new SolidColorBrush(Color.Parse("#3E8E41"));
+    private static readonly IBrush UnreadTabBrush = new SolidColorBrush(Color.Parse("#8A6D1F"));
 
-    private RoomChat? _chat;
+    private RoomChat? _room;
+    private LobbyChat? _lobby;
+    private Func<string?> _myLogin = () => null;
+    private bool _teamAvailable;
+    private bool _teamActive;
+    private bool _teamUnread;
+    private bool _lobbyUnread;
 
     public RoomChatPanel()
     {
         InitializeComponent();
         SendButton.Click += (_, _) => SendInput();
         Input.KeyDown += OnInputKeyDown;
+        TeamTab.Click += (_, _) => ShowTeam(true);
+        LobbyTab.Click += (_, _) => ShowTeam(false);
+        SetTeamAvailable(false);
     }
 
-    public void Attach(RoomChat chat)
+    public void Attach(RoomChat room, LobbyChat lobby)
     {
-        _chat = chat;
-        chat.MessageAdded += AddLine;
-        chat.NoticeShown += AddNotice;
-        chat.Cleared += () => Lines.Children.Clear();
+        _room = room;
+        _lobby = lobby;
+        _myLogin = () => room.MyLogin;
+        room.MessageAdded += m => AddLine(TeamLines, m.SenderLogin, m.Text, team: true);
+        room.NoticeShown += AddNotice;
+        room.Cleared += () => TeamLines.Children.Clear();
+        lobby.MessageAdded += m => AddLine(LobbyLines, m.SenderLogin, m.Text, team: false);
+        lobby.NoticeShown += AddNotice;
+        lobby.Cleared += () => LobbyLines.Children.Clear();
+    }
+
+    /// <summary>Вкладка «Команда» есть, только пока в комнате есть напарник; появилась — открываем её.</summary>
+    public void SetTeamAvailable(bool available)
+    {
+        if (available == _teamAvailable && TeamTab.IsVisible == available)
+            return;
+
+        _teamAvailable = available;
+        TeamTab.IsVisible = available;
+        ShowTeam(available);
+    }
+
+    private void ShowTeam(bool team)
+    {
+        _teamActive = team && _teamAvailable;
+        if (_teamActive)
+            _teamUnread = false;
+        else
+            _lobbyUnread = false;
+
+        TeamLines.IsVisible = _teamActive;
+        LobbyLines.IsVisible = !_teamActive;
+        UpdateTabs();
+        Dispatcher.UIThread.Post(Scroll.ScrollToEnd, DispatcherPriority.Background);
+    }
+
+    private void UpdateTabs()
+    {
+        TeamTab.Background = _teamActive ? ActiveTabBrush : _teamUnread ? UnreadTabBrush : Brushes.Transparent;
+        LobbyTab.Background = !_teamActive ? ActiveTabBrush : _lobbyUnread ? UnreadTabBrush : Brushes.Transparent;
     }
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)
@@ -48,39 +98,51 @@ public sealed partial class RoomChatPanel : UserControl
     {
         if (string.IsNullOrWhiteSpace(Input.Text))
             return;
-        _chat?.Send(Input.Text);
+        if (_teamActive)
+            _room?.Send(Input.Text);
+        else
+            _lobby?.Send(Input.Text);
         Input.Text = string.Empty;
     }
 
-    private void AddLine(RoomChatBroadcastMessage message)
+    private void AddLine(StackPanel lines, string login, string text, bool team)
     {
-        var mine = string.Equals(message.SenderLogin, _chat?.MyLogin, StringComparison.CurrentCultureIgnoreCase);
-        Append(new TextBlock
+        var mine = string.Equals(login, _myLogin(), StringComparison.CurrentCultureIgnoreCase);
+        Append(lines, new TextBlock
         {
             FontSize = 24,
             Foreground = Brushes.White,
             TextWrapping = TextWrapping.Wrap,
             Inlines = new InlineCollection
             {
-                new Run($"{message.SenderLogin}: ")
-                {
-                    FontWeight = FontWeight.Bold,
-                    Foreground = mine ? new SolidColorBrush(Color.Parse("#B4E6A7")) : Brushes.White,
-                },
-                new Run(message.Text),
+                new Run($"{login}: ") { FontWeight = FontWeight.Bold, Foreground = mine ? MineBrush : Brushes.White },
+                new Run(text),
             },
         });
+
+        // новое сообщение в закрытой вкладке — подсвечиваем её
+        if (team != _teamActive)
+        {
+            if (team)
+                _teamUnread = true;
+            else
+                _lobbyUnread = true;
+            UpdateTabs();
+        }
     }
 
+    /// <summary>Отказ (длина, спам, нет связи) — в открытую вкладку: писали именно в неё.</summary>
     private void AddNotice(string text) =>
-        Append(new TextBlock { Text = text, FontSize = 22, FontStyle = FontStyle.Italic, Foreground = NoticeBrush, TextWrapping = TextWrapping.Wrap });
+        Append(_teamActive ? TeamLines : LobbyLines,
+            new TextBlock { Text = text, FontSize = 22, FontStyle = FontStyle.Italic, Foreground = NoticeBrush, TextWrapping = TextWrapping.Wrap });
 
-    private void Append(TextBlock line)
+    private void Append(StackPanel lines, TextBlock line)
     {
-        Lines.Children.Add(line);
-        if (Lines.Children.Count > RoomChat.HistorySize)
-            Lines.Children.RemoveAt(0);
+        lines.Children.Add(line);
+        if (lines.Children.Count > RoomChat.HistorySize)
+            lines.Children.RemoveAt(0);
         // прокрутить после разметки новой строки, иначе её высота ещё неизвестна
-        Dispatcher.UIThread.Post(Scroll.ScrollToEnd, DispatcherPriority.Background);
+        if (lines.IsVisible)
+            Dispatcher.UIThread.Post(Scroll.ScrollToEnd, DispatcherPriority.Background);
     }
 }

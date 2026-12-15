@@ -100,11 +100,14 @@ internal sealed class MessageRouter(
                 await auth.HandleLogoutAsync(session);
                 break;
             case ChatMessage chat:
-                connection.HandleChat(user, chat);
+                connection.HandleChat(session, user, chat);
                 break;
 
             case GetProfileMessage:
                 await profile.HandleGetProfileAsync(session, user, cancellationToken);
+                break;
+            case BuyUpgradeMessage buy:
+                await profile.HandleBuyUpgradeAsync(session, user, buy, cancellationToken);
                 break;
             case SelectSkinMessage select:
                 await profile.HandleSelectSkinAsync(session, user, select, cancellationToken);
@@ -148,7 +151,7 @@ internal sealed class MessageRouter(
                 lobby.HandleListRooms(session);
                 break;
             case CreateRoomMessage create:
-                lobby.HandleCreateRoom(session, user, create);
+                await lobby.HandleCreateRoomAsync(session, user, create, cancellationToken);
                 break;
             case JoinRoomMessage join:
                 lobby.HandleJoinRoom(session, user, join);
@@ -163,10 +166,10 @@ internal sealed class MessageRouter(
                 lobby.HandleRoomChat(session, user, chat);
                 break;
             case SetRoomTrackMessage track:
-                lobby.HandleSetRoomTrack(session, user, track);
+                await lobby.HandleSetRoomTrackAsync(session, user, track, cancellationToken);
                 break;
             case QuickMatchMessage quick:
-                lobby.HandleQuickMatch(session, user, quick);
+                await lobby.HandleQuickMatchAsync(session, user, quick, cancellationToken);
                 break;
             case CancelQuickMatchMessage:
                 lobby.HandleCancelQuickMatch(session, user);

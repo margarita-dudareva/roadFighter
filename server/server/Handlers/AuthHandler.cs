@@ -6,6 +6,7 @@ using RoadFighter.Server.Games;
 using RoadFighter.Server.Security;
 using RoadFighter.Server.Services;
 using RoadFighter.Server.Sessions;
+using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 using RoadFighter.Shared.Protocol;
 
@@ -87,9 +88,10 @@ internal sealed class AuthHandler(
 
     private async Task SignInAsync(ClientSession session, UserIdentity identity, CancellationToken cancellationToken)
     {
-        var skin = await inventory.GetEquippedSkinAsync(identity.UserId, cancellationToken);
+        var items = await inventory.ListAsync(identity.UserId, cancellationToken);
         var (token, expiresAt) = tokens.Issue(identity.UserId);
-        var user = new AuthenticatedUser(identity.UserId, identity.Login, token, expiresAt, skin);
+        var user = new AuthenticatedUser(identity.UserId, identity.Login, token, expiresAt,
+            CarSkins.EquippedNumber(items), CarUpgrades.LevelsFrom(items));
         session.SignIn(user);
 
         // Один пользователь — одно соединение: старое закрываем.

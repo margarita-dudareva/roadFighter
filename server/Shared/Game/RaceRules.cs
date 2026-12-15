@@ -48,6 +48,25 @@ public static class RaceRules
     public const double MudChance = 0.45;
     public const int FirstMudPiece = 2;
 
+    // Монеты на трассе: цепочки по 3–5 монет вдоль полосы, примерно в каждом втором куске
+    public const int CoinSize = 12;
+    public const int CoinSpacing = 26;
+    public const int CoinRowMin = 3;
+    public const int CoinRowMax = 5;
+    public const double CoinRowChance = 0.55;
+    public const int FirstCoinPiece = 2;
+    /// <summary>Сколько монет на счёт в профиле даёт одна подобранная монета.</summary>
+    public const int CoinValue = 5;
+
+    // Болид: один раз за заезд выезжает снизу и обгоняет машину; касание — приз и болид трассы в коллекцию
+    public const int BolideWidth = 21;
+    public const int BolideHeight = 40;
+    public const float BolideSpeed = 470f;
+    public const float BolideSpawnMinSeconds = 8f;
+    public const float BolideSpawnMaxSeconds = 20f;
+    /// <summary>Монет на счёт за пойманный болид.</summary>
+    public const int BolidePrizeCoins = 200;
+
     // Базовые очки за время заезда. Штрафы за препятствия учитываются в Racer.Score.
     public const int MaxRaceScore = 3000;
     public const int ScorePerSecond = 10;

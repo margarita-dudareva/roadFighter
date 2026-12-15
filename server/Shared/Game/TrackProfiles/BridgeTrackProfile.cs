@@ -9,6 +9,10 @@ internal sealed class BridgeTrackProfile : TrackProfile
     private const int InnerForwardX = 176;
     private const int OuterForwardX = 208;
 
+    // Мост — «пробка»: машин в потоке заметно больше, чем на других трассах (полос четыре — объехать есть где).
+    private const double OncomingJamChance = 0.5;
+    private const double ForwardJamChance = 0.55;
+
     public override Track Id => Track.Bridge;
     public override bool IsAvailable => true;
 
@@ -37,18 +41,19 @@ internal sealed class BridgeTrackProfile : TrackProfile
         MudSprite = null,
         Lanes =
         [
-            new(OuterOncomingX, RaceRules.OncomingLaneSpeed, RaceRules.OncomingTrafficChance, RaceRules.FirstOncomingTrafficPiece),
-            new(InnerOncomingX, RaceRules.OncomingLaneSpeed, RaceRules.OncomingTrafficChance, RaceRules.FirstOncomingTrafficPiece),
-            new(InnerForwardX, RaceRules.SlowLaneSpeed, RaceRules.ForwardTrafficChance, RaceRules.FirstForwardTrafficPiece),
-            new(OuterForwardX, RaceRules.FastLaneSpeed, RaceRules.ForwardTrafficChance, RaceRules.FirstForwardTrafficPiece),
+            new(OuterOncomingX, RaceRules.OncomingLaneSpeed, OncomingJamChance, RaceRules.FirstOncomingTrafficPiece),
+            new(InnerOncomingX, RaceRules.OncomingLaneSpeed, OncomingJamChance, RaceRules.FirstOncomingTrafficPiece),
+            new(InnerForwardX, RaceRules.SlowLaneSpeed, ForwardJamChance, RaceRules.FirstForwardTrafficPiece),
+            new(OuterForwardX, RaceRules.FastLaneSpeed, ForwardJamChance, RaceRules.FirstForwardTrafficPiece),
         ],
         TrafficSprites = [new(26, 64), new(17, 40), new(23, 40)],
         Obstacles =
         [
+            // упавшие с грузовиков коробки и палеты — замедление; ямы — занос
             new(new SpriteSize(25, 24), 3, [new(OuterOncomingX), new(OuterForwardX)]),
             new(new SpriteSize(30, 30), 3, [new(OuterOncomingX), new(OuterForwardX)]),
-            new(new SpriteSize(29, 18), 3, [new(OuterOncomingX), new(InnerForwardX)]),
-            new(new SpriteSize(33, 24), 3, [new(InnerOncomingX), new(OuterForwardX)]),
+            new(new SpriteSize(29, 18), 3, [new(OuterOncomingX), new(InnerForwardX)], IsSlippery: true),
+            new(new SpriteSize(33, 24), 3, [new(InnerOncomingX), new(OuterForwardX)], IsSlippery: true),
         ],
     };
 }

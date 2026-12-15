@@ -86,8 +86,8 @@
       <local:LobbyFriendsPanel x:Name="LobbyFriends"
                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1190,98,0,0" />
 
-      <!-- Чат команды под машиной напарника: виден, пока в комнате есть напарник -->
-      <local:RoomChatPanel x:Name="ChatPanel" Width="600" Height="330" IsVisible="False"
+      <!-- Чат под машиной напарника: «Общий» виден всегда, «Команда» — пока в комнате есть напарник -->
+      <local:RoomChatPanel x:Name="ChatPanel" Width="600" Height="330"
                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="40,720,0,0" />
 
       <Border Width="640" Height="194" BorderBrush="#80FFFFFF" BorderThickness="1"

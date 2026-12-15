@@ -66,8 +66,9 @@ internal sealed class BeachTrackProfile : TrackProfile
             TrafficSprites = [new(22, 40), new(21, 40), new(20, 40)],
             Obstacles =
             [
-                new(new SpriteSize(31, 18), 2, lanes),
-                new(new SpriteSize(30, 18), 2, lanes),
+                // лужи пролитых напитков — занос; камни и кучи песка — замедление
+                new(new SpriteSize(31, 18), 2, lanes, IsSlippery: true),
+                new(new SpriteSize(30, 18), 2, lanes, IsSlippery: true),
                 new(new SpriteSize(30, 20), 2, lanes),
                 new(new SpriteSize(33, 18), 2, lanes),
                 new(new SpriteSize(31, 20), 2, lanes),

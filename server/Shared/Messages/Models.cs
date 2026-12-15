@@ -27,6 +27,27 @@ public static class ItemCodes
     public const string StarterSkin = "default";
 }
 
+/// <summary>
+/// Коллекция болидов: на каждой трассе с финишем свой болид (в погоне «Сельской местности» болида нет).
+/// Пойманный болид хранится в инвентаре как предмет типа <see cref="ItemType.Car"/> с кодом <c>bolide_&lt;номер трассы&gt;</c>.
+/// </summary>
+public static class BolideCollection
+{
+    public const string CodePrefix = "bolide_";
+
+    /// <summary>Трассы, на которых бывает болид.</summary>
+    public static IReadOnlyList<Track> Tracks { get; } = Messages.Tracks.All.Where(t => t != Track.Countryside).ToArray();
+    public static int Total => Tracks.Count;
+
+    public static string CodeFor(Track track) => CodePrefix + ((byte)track).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Трассы, болиды которых есть у игрока.</summary>
+    public static IReadOnlySet<Track> Collected(IEnumerable<InventoryItemInfo> items) =>
+        items.Where(i => i.Type == ItemType.Car && i.Quantity > 0)
+            .SelectMany(i => Tracks.Where(t => CodeFor(t) == i.Code))
+            .ToHashSet();
+}
+
 /// <summary>Коды достижений.</summary>
 public static class AchievementCodes
 {
@@ -39,6 +60,7 @@ public static class AchievementCodes
     public const string NoSkids = "no_skids";
     public const string AllRaceCoins = "all_race_coins";
     public const string AllTracksFinished = "all_tracks_finished";
+    public const string AllBolides = "all_bolides";
 
     public static IReadOnlyList<(int Seconds, string Code)> CleanDrivingMilestones { get; } =
         Array.AsReadOnly<(int, string)>([(10, "clean_driving_10"), (30, "clean_driving_30"),
@@ -164,6 +186,17 @@ public static class Tracks
 
     public static IEnumerable<Track> All => Enum.GetValues<Track>();
 
+    /// <summary>Сколько разных трасс нужно пройти до финиша, чтобы открылась «Сельская местность».</summary>
+    public const int CountrysideUnlockTracks = 5;
+
+    /// <summary>Сколько трасс ещё осталось пройти до открытия «Сельской местности» (0 — открыта).</summary>
+    public static int TracksLeftToUnlock(IEnumerable<Track> finished) =>
+        Math.Max(0, CountrysideUnlockTracks - finished.Where(t => IsValid(t) && t != Track.Countryside).Distinct().Count());
+
+    /// <summary>Открыта ли трасса игроку, прошедшему трассы <paramref name="finished"/>. Закрыта только «Сельская местность».</summary>
+    public static bool IsUnlocked(Track track, IEnumerable<Track> finished) =>
+        track != Track.Countryside || TracksLeftToUnlock(finished) == 0;
+
     public static string Name(Track track) => track switch
     {
         Track.Suburbs => "Пригород",
@@ -243,7 +276,11 @@ public sealed record OnlinePlayerInfo(long UserId, string Login, bool IsFriend)
 }
 
 /// <param name="Finished">false — игрок не доехал до конца за отведённое время (DNF).</param>
-public sealed record RaceResultEntry(long UserId, string Login, int Place, int Score, bool Finished, int CoinsEarned, int RaceTimeMs = 0)
+/// <param name="CoinsEarned">Всего монет на счёт за заезд: за очки, победу и подобранные на трассе.</param>
+/// <param name="CoinsCollected">Монет подобрано на трассе (из <paramref name="CoinsTotal"/>).</param>
+/// <param name="BolideCaught">Игрок поймал болид этого заезда.</param>
+public sealed record RaceResultEntry(long UserId, string Login, int Place, int Score, bool Finished, int CoinsEarned, int RaceTimeMs = 0,
+    int CoinsCollected = 0, int CoinsTotal = 0, bool BolideCaught = false)
 {
     public void Write(PayloadWriter writer)
     {
@@ -254,8 +291,12 @@ public sealed record RaceResultEntry(long UserId, string Login, int Place, int S
         writer.WriteBool(Finished);
         writer.WriteInt32(CoinsEarned);
         writer.WriteInt32(RaceTimeMs);
+        writer.WriteUInt16((ushort)Math.Clamp(CoinsCollected, 0, ushort.MaxValue));
+        writer.WriteUInt16((ushort)Math.Clamp(CoinsTotal, 0, ushort.MaxValue));
+        writer.WriteBool(BolideCaught);
     }
 
     public static RaceResultEntry Read(ref PayloadReader reader) =>
-        new(reader.ReadInt64(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadBool(), reader.ReadInt32(), reader.ReadInt32());
+        new(reader.ReadInt64(), reader.ReadString(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadBool(), reader.ReadInt32(), reader.ReadInt32(),
+            reader.ReadUInt16(), reader.ReadUInt16(), reader.ReadBool());
 }

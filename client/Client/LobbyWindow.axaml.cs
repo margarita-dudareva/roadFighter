@@ -12,6 +12,7 @@ public sealed partial class LobbyWindow : Window
     private readonly ServerConnection _server = ServerConnection.FromEnvironment();
     private readonly LobbyPresenter _lobby;
     private readonly RoomChat _chat;
+    private readonly LobbyChat _lobbyChat;
     private readonly RacePresenter _race;
     private readonly bool _demo = Environment.GetEnvironmentVariable("RF_DEMO") == "1";
     private readonly string? _betaUser = BetaMode.TryGetUser();
@@ -35,6 +36,8 @@ public sealed partial class LobbyWindow : Window
         };
         _lobby.SkinSelectionCompleted += SkinShop.FinishSelection;
         SkinShop.SkinRequested += _lobby.SelectSkin;
+        _lobby.UpgradeCompleted += SkinShop.FinishUpgrade;
+        SkinShop.UpgradeRequested += _lobby.BuyUpgrade;
         SkinShop.BackRequested += ShowLobby;
         UpgradeButton.Click += (_, _) =>
         {
@@ -42,7 +45,8 @@ public sealed partial class LobbyWindow : Window
             SkinShop.Open();
         };
         _chat = new RoomChat(_server);
-        ChatPanel.Attach(_chat);
+        _lobbyChat = new LobbyChat(_server);
+        ChatPanel.Attach(_chat, _lobbyChat);
         _race = new RacePresenter(_server, Game, _chat);
         Friends.WatchRaceRequested += _race.WatchRace;
         _race.WatchUnavailable += message =>
@@ -83,6 +87,7 @@ public sealed partial class LobbyWindow : Window
             _lobby.Stop();
             _race.Stop();
             _chat.Reset();
+            _lobbyChat.Reset();
             GameChatInput.IsVisible = false;
             ShowLogin($"Соединение потеряно: {reason}.");
         };
@@ -90,7 +95,7 @@ public sealed partial class LobbyWindow : Window
         TrackPreviewButton.Click += (_, _) =>
         {
             LobbyView.IsEnabled = false;
-            TrackPicker.Open(_lobby.SelectedTrack);
+            TrackPicker.Open(_lobby.SelectedTrack, _lobby.FinishedTracks);
         };
         TrackPicker.CloseRequested += CloseTrackPicker;
         TrackPicker.TrackSelected += track =>
@@ -223,7 +228,7 @@ public sealed partial class LobbyWindow : Window
         TeammateCrown.IsVisible = teammate?.TeammateIsHost == true;
         KickButton.IsVisible = inRoom; // хозяин удаляет напарника, приглашённый — выходит из команды
         ToolTip.SetTip(KickButton, teammate?.IAmHost == true ? "Удалить из команды" : "Выйти из команды");
-        ChatPanel.IsVisible = inRoom; // чат команды — только когда есть с кем переписываться
+        ChatPanel.SetTeamAvailable(inRoom); // чат команды — только когда есть с кем переписываться
 
         if (teammate is not null)
         {

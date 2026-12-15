@@ -159,13 +159,13 @@ public class LobbyAndGamesTests
                     .Sum(obstacle => layout.Obstacles[obstacle.Kind].ScorePenalty);
                 Assert.Equal(Math.Max(RaceRules.MinRaceScore, RaceRules.ScoreFor(state.RaceTime) - penalty), result.Score);
             }
-            Assert.Equal(results[0].Score / 10 + 50, results[0].CoinsEarned);
-            Assert.Equal(results[1].Score / 10, results[1].CoinsEarned);
+            // Bob стоит на старте, пока едет Alice, и его может догнать болид — его приз считаем отдельно
+            static int Bolide(RaceResultEntry r) => r.BolideCaught ? RaceRules.BolidePrizeCoins : 0;
+            Assert.Equal(results[0].Score / 10 + 50 + Bolide(results[0]), results[0].CoinsEarned);
+            Assert.Equal(results[1].Score / 10 + Bolide(results[1]), results[1].CoinsEarned);
 
             await alice.WaitForAsync<AchievementUnlockedMessage>(message => message.Achievement.Code == AchievementCodes.Score1000);
-            await alice.SendAsync(new GetProfileMessage(alice.Token));
-            var profile = await alice.WaitForAsync<ProfileMessage>();
-            Assert.Equal(500 + results[0].CoinsEarned + profile.Achievements.Count * AchievementCodes.RewardCoins, profile.Coins);
+            var profile = await RaceHelpers.SettledProfileAsync(alice, 500 + results[0].CoinsEarned);
             Assert.Equal((results[0].Score, 1, 1), (profile.BestScore, profile.RacesPlayed, profile.Wins));
             var unlocked = profile.Achievements.Select(a => a.Code).ToHashSet();
             Assert.Subset(unlocked, new HashSet<string> { AchievementCodes.FirstRace, AchievementCodes.FirstWin, AchievementCodes.Score1000 });

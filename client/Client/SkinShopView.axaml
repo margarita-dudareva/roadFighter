@@ -16,7 +16,13 @@
     </Grid>
     <ScrollViewer Grid.Row="1" x:Name="SkinScroll" HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
-      <UniformGrid x:Name="Cards" Columns="2" MaxWidth="1250" />
+      <StackPanel MaxWidth="1250" Spacing="6">
+        <!-- Улучшения машины: уровень, цена следующего уровня, «Купить». Покупку проверяет сервер -->
+        <TextBlock Text="Улучшения машины" FontSize="34" FontWeight="Bold" Foreground="White" Margin="10,0,0,0" />
+        <UniformGrid x:Name="UpgradeCards" Columns="3" />
+        <TextBlock Text="Скины" FontSize="34" FontWeight="Bold" Foreground="White" Margin="10,14,0,0" />
+        <UniformGrid x:Name="Cards" Columns="2" />
+      </StackPanel>
     </ScrollViewer>
     <TextBlock Grid.Row="2" x:Name="Status" Height="42" FontSize="26" Foreground="White"
                HorizontalAlignment="Center" VerticalAlignment="Center" />

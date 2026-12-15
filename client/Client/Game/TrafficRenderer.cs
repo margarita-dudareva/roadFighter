@@ -15,6 +15,7 @@ public sealed class TrafficRenderer
     private readonly Bitmap[] _up;   // машина едет вверх (попутная)
     private readonly Bitmap[] _down; // машина едет вниз (встречная)
     private readonly Bitmap? _mud;
+    private readonly Bitmap _bolide;
     private readonly Dictionary<byte, Bitmap> _players = new();
     private readonly bool _playerSpriteFacesUp;
     private readonly List<TrafficCar> _cars = new();
@@ -44,6 +45,19 @@ public sealed class TrafficRenderer
             _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{appearance.MudTexture}", mudSize);
         }
         _playerSpriteFacesUp = appearance.PlayerSpriteFacesUp;
+        _bolide = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/bolide.png",
+            new SpriteSize(RaceRules.BolideWidth, RaceRules.BolideHeight), rotate180: !appearance.BolideFacesUp);
+    }
+
+    /// <summary>Болид этой машины, пока он едет по трассе (появляется сзади и обгоняет).</summary>
+    public void DrawBolide(DrawingContext context, int offsetX, float distance, IRacerView racer, int laneX)
+    {
+        if (racer.Bolide != BolidePhase.Racing)
+            return;
+
+        var top = (int)Math.Floor(RaceRules.ScreenHeight + distance - racer.BolideY - RaceRules.BolideHeight);
+        var left = (int)Math.Round(offsetX + laneX - RaceRules.BolideWidth / 2f);
+        context.DrawImage(_bolide, new Rect(left, top, RaceRules.BolideWidth, RaceRules.BolideHeight));
     }
 
     public void PrepareSkin(byte number)

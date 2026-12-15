@@ -119,6 +119,9 @@ public class RaceSimulationTests
     [Theory]
     [InlineData(Track.Suburbs)]
     [InlineData(Track.Forest)]
+    [InlineData(Track.Bridge)]
+    [InlineData(Track.Beach)]
+    [InlineData(Track.Mountain)]
     public void Bot_FinishesFullTrack(Track track)
     {
         // Бот-соперник на сервере должен доезжать: иначе с ним неинтересно.
@@ -156,6 +159,44 @@ public class RaceSimulationTests
         }
 
         Assert.True(bot.Racer.Finished);
+    }
+
+    [Theory]
+    [InlineData(Track.Beach, 0)] // лужа напитка
+    [InlineData(Track.Beach, 1)]
+    [InlineData(Track.Bridge, 2)] // ямы
+    [InlineData(Track.Bridge, 3)]
+    public void SlipperyObstacles_SkidTheCar(Track track, int kind)
+    {
+        var definition = TrackLayout.For(track).Obstacles[kind];
+        Assert.True(definition.IsSlippery);
+
+        // Пустая дорога, на которой есть только это препятствие — прямо на полосе машины.
+        var layout = new TrackLayout
+        {
+            Track = track,
+            TrackPieces = 40,
+            RoadLeft = 100,
+            RoadRight = 220,
+            PlayerStartX = 160,
+            FinishStripeY = 43,
+            MudSprite = null,
+            Obstacles = [definition with { Count = 4, Placements = [new(160)] }],
+        };
+        var racer = new Racer(new RaceWorld(layout, 1), CarStats.Base);
+        for (var tick = 0; tick < 60 * RaceRules.TickRate && racer.Skids == 0; tick++)
+            racer.Step(Gas, tick * RaceRules.TickSeconds);
+
+        Assert.True(racer.Skids > 0);
+        Assert.Equal(0, racer.Hits);
+    }
+
+    [Fact]
+    public void Forest_HasLogsThatSpinTheCar()
+    {
+        var layout = TrackLayout.For(Track.Forest);
+        Assert.Equal(2, layout.Obstacles.Count(o => o.SpinsCar));
+        Assert.Contains(new RaceWorld(layout, 3).Obstacles, o => o.Kind == 1);
     }
 
     [Fact]
