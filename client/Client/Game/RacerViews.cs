@@ -37,7 +37,7 @@ public sealed class PredictedRacer : IRacerView
     private const float ErrorDecay = 10f;
 
     private readonly Racer _racer;
-    private readonly List<(int Seq, RaceInput Input, float Time)> _history = new();
+    private readonly List<(int Seq, RaceInput Input, float Time)> _history = [];
     private float _errorDistance;
     private float _errorX;
     private float _previousDistance;

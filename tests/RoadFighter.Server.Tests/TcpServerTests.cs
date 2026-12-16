@@ -62,7 +62,7 @@ public class TcpServerTests
         var (client, _) = await TestClient.ConnectAndHelloAsync(server);
         using (client)
         {
-            byte[] Frame(string text) => FrameEncoder.Encode(MessageSerializer.Serialize(new EchoMessage(text)));
+            static byte[] Frame(string text) => FrameEncoder.Encode(MessageSerializer.Serialize(new EchoMessage(text)));
 
             // Три кадра одним Send — склейка.
             await client.Connection.SendRawAsync((byte[])[.. Frame("a"), .. Frame("b"), .. Frame("c")]);

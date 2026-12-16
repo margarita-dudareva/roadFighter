@@ -42,12 +42,12 @@ public sealed class GameView : Control
     private static readonly IBrush ProgressTrackBrush = new SolidColorBrush(Color.FromArgb(76, 255, 255, 255));
     private static readonly IBrush ChaseSidebarBrush = new SolidColorBrush(Color.Parse("#201828"));
 
-    private readonly HashSet<Key> _pressed = new();
+    private readonly HashSet<Key> _pressed = [];
     // Передачи переключаются нажатием, а не удержанием: false — вторая (высокая), true — первая.
     private bool _lowGear;
     private bool _secondLowGear;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly List<(string Text, double Time)> _chat = new();
+    private readonly List<(string Text, double Time)> _chat = [];
     private readonly Lazy<CoinRenderer> _coinRenderer = new(() => new CoinRenderer());
     private ScrollingTrack? _track;
     private DecorRenderer? _decor;

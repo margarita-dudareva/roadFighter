@@ -16,10 +16,10 @@ public sealed class TrafficRenderer
     private readonly Bitmap[] _down; // машина едет вниз (встречная)
     private readonly Bitmap? _mud;
     private readonly Bitmap _bolide;
-    private readonly Dictionary<byte, Bitmap> _players = new();
+    private readonly Dictionary<byte, Bitmap> _players = [];
     private readonly bool _playerSpriteFacesUp;
-    private readonly List<TrafficCar> _cars = new();
-    private readonly List<MudPatch> _mudPatches = new();
+    private readonly List<TrafficCar> _cars = [];
+    private readonly List<MudPatch> _mudPatches = [];
 
     public TrafficRenderer(TrackConfig config)
     {

@@ -116,11 +116,11 @@ public sealed partial class RoomChatPanel : UserControl
             FontSize = 24,
             Foreground = Brushes.White,
             TextWrapping = TextWrapping.Wrap,
-            Inlines = new InlineCollection
-            {
+            Inlines =
+            [
                 new Run($"{login}: ") { FontWeight = FontWeight.Bold, Foreground = mine ? MineBrush : Brushes.White },
                 new Run(text),
-            },
+            ],
         });
 
         // новое сообщение в закрытой вкладке — подсвечиваем её

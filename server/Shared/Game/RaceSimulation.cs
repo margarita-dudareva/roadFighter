@@ -106,7 +106,7 @@ public sealed class RaceParticipant
 /// </summary>
 public sealed class RaceSimulation
 {
-    private readonly List<RaceParticipant> _participants = new();
+    private readonly List<RaceParticipant> _participants = [];
     private readonly WolfChase? _chase;
 
     public RaceSimulation(TrackLayout layout, int seed)

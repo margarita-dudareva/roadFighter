@@ -17,7 +17,7 @@ public sealed class DecorSpawner
     private const int PlacementAttempts = 15;
     private readonly TrackConfig _config;
     private readonly DecorSpriteInfo[] _sprites;
-    private readonly Dictionary<int, DecorItem[]> _cache = new();
+    private readonly Dictionary<int, DecorItem[]> _cache = [];
 
     public DecorSpawner(TrackConfig config, DecorSpriteInfo[] sprites)
     {
@@ -37,7 +37,7 @@ public sealed class DecorSpawner
         }
 
         if (piece <= 0 || (!_config.Layout.HasWolfChase && piece >= _config.TrackPieces - 1) || _sprites.Length == 0)
-            return Array.Empty<DecorItem>();
+            return [];
         if (_cache.TryGetValue(piece, out var cached))
             return cached;
 
@@ -57,7 +57,7 @@ public sealed class DecorSpawner
         var count = rng.Next(appearance.DecorMinPerPiece, appearance.DecorMaxPerPiece + 1);
 
         // для проверки наложений учитываем и объекты предыдущего куска (они заходят на границу)
-        var neighbours = piece - 1 > 0 ? GetPiece(piece - 1) : Array.Empty<DecorItem>();
+        var neighbours = piece - 1 > 0 ? GetPiece(piece - 1) : [];
 
         for (var n = 0; n < count; n++)
         {

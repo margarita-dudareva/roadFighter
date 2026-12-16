@@ -16,7 +16,7 @@ public sealed class ScrollingTrack
     private const float SofteningOffset = 2f;
     private const double MaxSideOpacity = 0.2;
 
-    private readonly Dictionary<string, Bitmap> _textures = new();
+    private readonly Dictionary<string, Bitmap> _textures = [];
     private TrackConfig _config;
 
     public ScrollingTrack(TrackConfig config)

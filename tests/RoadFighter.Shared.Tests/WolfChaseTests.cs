@@ -104,7 +104,7 @@ public class WolfChaseTests
 
         race.Step();
 
-        Assert.All(new[] { first, second }, racer => Assert.True(racer.Flags.HasFlag(RacerFlags.Spinning)));
+        Assert.All([first, second], racer => Assert.True(racer.Flags.HasFlag(RacerFlags.Spinning)));
         Assert.InRange(first.Speed, 0, 115);
         Assert.InRange(second.Speed, 0, 65);
         Assert.Equal([RaceCollisionKind.Racer, RaceCollisionKind.Racer], contacts);

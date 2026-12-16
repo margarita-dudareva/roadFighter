@@ -35,7 +35,7 @@ public sealed class TrafficSpawner
     private readonly TrackLayout _layout;
     private readonly int _seed;
     private readonly int _maxHeight;
-    private readonly Dictionary<(int Lane, int Piece), Spawn[]> _cache = new();
+    private readonly Dictionary<(int Lane, int Piece), Spawn[]> _cache = [];
     private readonly LaneChange[] _laneChanges;
     private readonly HashSet<int> _changedIds;
 

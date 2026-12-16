@@ -106,7 +106,7 @@ public class MessageSerializerTests
         new TrackTopMessage(Track.Suburbs, [new TrackTopEntry(1, 2, "bob", 31_250, 5), new TrackTopEntry(2, 1, "alice", 33_010, 6)]),
     ];
 
-    public static TheoryData<IMessage> AllMessages() => new(Samples);
+    public static TheoryData<IMessage> AllMessages() => [.. Samples];
 
     [Theory]
     [MemberData(nameof(AllMessages))]

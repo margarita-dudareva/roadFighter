@@ -74,8 +74,8 @@ public sealed class Racer
     public const int MudInset = 4;
 
     private readonly RaceWorld _world;
-    private readonly List<TrafficCar> _cars = new();
-    private readonly List<MudPatch> _mud = new();
+    private readonly List<TrafficCar> _cars = [];
+    private readonly List<MudPatch> _mud = [];
     private readonly float[] _obstacleX;
     private readonly bool[] _obstacleHit;
     private readonly bool[] _coinTaken;

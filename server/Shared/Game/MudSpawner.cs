@@ -11,7 +11,7 @@ public sealed class MudSpawner
 {
     private readonly TrackLayout _layout;
     private readonly int _seed;
-    private readonly Dictionary<int, MudPatch?> _cache = new();
+    private readonly Dictionary<int, MudPatch?> _cache = [];
 
     public MudSpawner(TrackLayout layout, int seed)
     {
