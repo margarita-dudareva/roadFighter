@@ -32,7 +32,6 @@ public static class RaceRules
     public const float OncomingLaneSpeed = -150f;
     public const float SlowLaneSpeed = 120f;
     public const float FastLaneSpeed = 170f;
-    public const int TrafficHeight = 40;
     /// <summary>Кусок делится на столько слотов по высоте; в каждом слоте полосы — не больше одной машины.</summary>
     public const int TrafficSlotsPerPiece = 2;
     /// <summary>Отступ машины от краёв слота: между машинами одной полосы всегда не меньше 2×отступ.</summary>

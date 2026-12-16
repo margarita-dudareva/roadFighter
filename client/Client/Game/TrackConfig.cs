@@ -12,7 +12,6 @@ public sealed class TrackConfig
     public const int PieceWidth = RaceRules.PieceWidth;
     public const int PieceHeight = RaceRules.PieceHeight;
     public const int CarScreenY = RaceRules.CarScreenY;
-    public const int CarWidth = RaceRules.CarWidth;
     public const int CarHeight = RaceRules.CarHeight;
 
     public required TrackLayout Layout { get; init; }

@@ -42,15 +42,6 @@ internal sealed class FriendRepository(NpgsqlDataSource dataSource)
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
-    public async Task<bool> RequestExistsAsync(long fromUserId, long toUserId, CancellationToken cancellationToken)
-    {
-        await using var command = dataSource.CreateCommand(
-            "SELECT EXISTS (SELECT 1 FROM friend_requests WHERE from_user_id = @from AND to_user_id = @to)");
-        command.Parameters.AddWithValue("from", fromUserId);
-        command.Parameters.AddWithValue("to", toUserId);
-        return (bool)(await command.ExecuteScalarAsync(cancellationToken))!;
-    }
-
     /// <summary>Входящие заявки пользователя, старые первыми.</summary>
     public async Task<IReadOnlyList<FriendRequestRecord>> ListIncomingRequestsAsync(long userId, CancellationToken cancellationToken)
     {

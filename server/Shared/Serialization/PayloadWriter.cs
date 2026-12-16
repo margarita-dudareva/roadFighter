@@ -71,8 +71,6 @@ public sealed class PayloadWriter
         _buffer.Advance(byteCount);
     }
 
-    public void WriteBytes(ReadOnlySpan<byte> value) => _buffer.Write(value);
-
     /// <summary>Список: <c>[uint16 количество][элементы]</c>.</summary>
     public void WriteList<T>(IReadOnlyCollection<T> items, Action<PayloadWriter, T> writeItem)
     {

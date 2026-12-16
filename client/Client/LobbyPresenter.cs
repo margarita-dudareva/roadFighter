@@ -7,13 +7,13 @@ using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Client;
 
+/// <summary>Напарник по комнате: кто он, хозяин ли он, и хозяин ли мы.</summary>
+public sealed record TeammateInfo(long UserId, string Login, bool TeammateIsHost, bool IAmHost);
+
 /// <summary>
 /// Связывает экраны лобби с сервером: запрашивает рекорды трасс, друзей и игроков онлайн,
 /// раскладывает ответы по колонкам и отправляет действия игрока (поиск, добавить в друзья, в команду).
 /// </summary>
-/// <summary>Напарник по комнате: кто он, хозяин ли он, и хозяин ли мы.</summary>
-public sealed record TeammateInfo(long UserId, string Login, bool TeammateIsHost, bool IAmHost);
-
 public sealed class LobbyPresenter
 {
     /// <summary>В команде — игрок и один напарник.</summary>
@@ -125,16 +125,10 @@ public sealed class LobbyPresenter
     /// <summary>«×» рядом с напарником: хозяин удаляет его из команды, а приглашённый выходит из команды сам.</summary>
     public void RemoveTeammate(TeammateInfo teammate)
     {
-        if (teammate.IAmHost)
-        {
-            _lastRequest = Request.Kick;
-            Send(new KickFromRoomMessage(_server.Token, teammate.UserId));
-        }
-        else
-        {
-            _lastRequest = Request.Kick;
-            Send(new LeaveRoomMessage(_server.Token));
-        }
+        _lastRequest = Request.Kick;
+        Send(teammate.IAmHost
+            ? new KickFromRoomMessage(_server.Token, teammate.UserId)
+            : new LeaveRoomMessage(_server.Token));
     }
 
     private void SetTeammate(TeammateInfo? teammate)
@@ -630,15 +624,5 @@ public sealed class LobbyPresenter
         _popup.SetFriends(sorted);
     }
 
-    private async void Send(IMessage message, Action<string>? showError = null)
-    {
-        try
-        {
-            await _server.SendAsync(message);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
-        {
-            (showError ?? Notify)("Нет соединения с сервером.");
-        }
-    }
+    private void Send(IMessage message, Action<string>? showError = null) => _server.Post(message, showError ?? Notify);
 }

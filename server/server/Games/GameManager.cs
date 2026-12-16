@@ -22,9 +22,9 @@ internal sealed class GameManager(
     private readonly Dictionary<int, GameSession> _rooms = [];
     private readonly Dictionary<long, (GameSession Room, RoomPlayer Player)> _membership = [];
     private readonly Dictionary<ClientSession, int> _watching = [];
-    private readonly List<RoomPlayer> _quickMatchQueue = [];
-    private readonly Dictionary<long, Track> _quickMatchTracks = [];
-    private readonly Dictionary<long, long> _quickMatchTickets = [];
+    // Очередь быстрого поиска по id игрока. Билет отличает постановку в очередь от более поздних
+    // (игрок мог отменить поиск и встать снова) — по нему таймер бота понимает, что он устарел.
+    private readonly Dictionary<long, QuickMatchEntry> _quickMatch = [];
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ILogger _logger = loggerFactory.CreateLogger<GameManager>();
     private int _lastRoomId;
@@ -258,12 +258,11 @@ internal sealed class GameManager(
                 return error;
             }
 
-            var opponents = _quickMatchQueue.Where(p => _quickMatchTracks[p.UserId] == track).ToArray();
+            var opponents = _quickMatch.Values.Where(entry => entry.Track == track).ToArray();
             if (opponents.Length == 0)
             {
-                _quickMatchQueue.Add(player);
-                _quickMatchTracks[player.UserId] = track;
-                var ticket = _quickMatchTickets[player.UserId] = ++_lastTicket;
+                var ticket = ++_lastTicket;
+                _quickMatch[player.UserId] = new QuickMatchEntry(player, track, ticket);
                 if (options.Value.BotsEnabled && options.Value.QuickMatchBotDelay != Timeout.InfiniteTimeSpan)
                 {
                     _ = OfferBotAsync(player, ticket);
@@ -272,10 +271,8 @@ internal sealed class GameManager(
                 return Result<GameSession?>.Ok(null);
             }
 
-            var opponent = opponents[Random.Shared.Next(opponents.Length)];
-            _quickMatchQueue.Remove(opponent);
-            _quickMatchTracks.Remove(opponent.UserId);
-            _quickMatchTickets.Remove(opponent.UserId);
+            var opponent = opponents[Random.Shared.Next(opponents.Length)].Player;
+            _quickMatch.Remove(opponent.UserId);
 
             var room = CreateRoomLocked("Быстрая игра", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, track, isMatchmaking: true);
             foreach (var member in new[] { opponent, player })
@@ -294,20 +291,14 @@ internal sealed class GameManager(
     {
         lock (_sync)
         {
-            var removed = _quickMatchQueue.RemoveAll(p => p.UserId == player.UserId && p.Session == player.Session) > 0;
-            if (removed)
-            {
-                _quickMatchTracks.Remove(player.UserId);
-                _quickMatchTickets.Remove(player.UserId);
-            }
-
-            return removed;
+            return _quickMatch.TryGetValue(player.UserId, out var entry) && entry.Player.Session == player.Session
+                && _quickMatch.Remove(player.UserId);
         }
     }
 
     /// <summary>
     /// Соперник так и не нашёлся за <see cref="GameOptions.QuickMatchBotDelay"/> — игрок едет против бота.
-    /// <paramref name="ticket"/> отличает эту постановку в очередь от более поздних (игрок мог отменить поиск и встать снова).
+    /// <paramref name="ticket"/> — билет постановки в очередь, для которой запущен этот таймер.
     /// </summary>
     private async Task OfferBotAsync(RoomPlayer player, long ticket)
     {
@@ -322,17 +313,13 @@ internal sealed class GameManager(
 
         lock (_sync)
         {
-            if (!_quickMatchTickets.TryGetValue(player.UserId, out var current) || current != ticket)
+            if (!_quickMatch.TryGetValue(player.UserId, out var entry) || entry.Ticket != ticket)
             {
                 return; // уже нашёлся соперник или поиск отменён
             }
 
-            _quickMatchQueue.RemoveAll(p => p.UserId == player.UserId);
-            var track = _quickMatchTracks[player.UserId];
-            _quickMatchTracks.Remove(player.UserId);
-            _quickMatchTickets.Remove(player.UserId);
-
-            var room = CreateRoomLocked("Игра с ботом", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, track, isMatchmaking: true);
+            _quickMatch.Remove(player.UserId);
+            var room = CreateRoomLocked("Игра с ботом", ProtocolConstants.MinPlayersPerRoom, isPrivate: true, entry.Track, isMatchmaking: true);
             room.TryAdd(player, ignorePrivacy: true);
             _membership[player.UserId] = (room, player);
             room.StartCountdown(player.UserId, force: true);
@@ -359,9 +346,7 @@ internal sealed class GameManager(
             _rooms.Clear();
             _membership.Clear();
             _watching.Clear();
-            _quickMatchQueue.Clear();
-            _quickMatchTracks.Clear();
-            _quickMatchTickets.Clear();
+            _quickMatch.Clear();
         }
 
         foreach (var room in rooms)
@@ -377,7 +362,7 @@ internal sealed class GameManager(
             return new OperationError(ErrorCode.AlreadyInRoom, "Вы уже в комнате — сначала выйдите из неё.");
         }
 
-        if (_quickMatchQueue.Exists(p => p.UserId == userId))
+        if (_quickMatch.ContainsKey(userId))
         {
             return new OperationError(ErrorCode.AlreadySearching, "Идёт быстрый поиск — сначала отмените его.");
         }
@@ -404,4 +389,6 @@ internal sealed class GameManager(
         _logger.LogInformation("Создана комната #{Room} «{Name}». Комнат: {Count}.", id, name, _rooms.Count);
         return room;
     }
+
+    private readonly record struct QuickMatchEntry(RoomPlayer Player, Track Track, long Ticket);
 }

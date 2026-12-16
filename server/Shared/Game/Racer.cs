@@ -139,11 +139,7 @@ public sealed class Racer
         }
     }
 
-    public RacerFlags Flags =>
-        (SpinTime > 0 ? RacerFlags.Spinning : 0)
-        | (SkidTime > 0 ? RacerFlags.Skidding : 0)
-        | (BlinkTime > 0 ? RacerFlags.Blinking : 0)
-        | (Finished ? RacerFlags.Finished : 0);
+    public RacerFlags Flags => FlagsOf(SpinTime, SkidTime, BlinkTime, Finished);
 
     public float CarBottom => RaceRules.CarBottom(Distance);
 
@@ -265,6 +261,12 @@ public sealed class Racer
     }
 
     internal void SetStartingX(int x) => CarX = x;
+
+    internal static RacerFlags FlagsOf(float spinTime, float skidTime, float blinkTime, bool finished) =>
+        (spinTime > 0 ? RacerFlags.Spinning : 0)
+        | (skidTime > 0 ? RacerFlags.Skidding : 0)
+        | (blinkTime > 0 ? RacerFlags.Blinking : 0)
+        | (finished ? RacerFlags.Finished : 0);
 
     public RacerState Capture() => new(
         Distance, Speed, CarX, _velX, RaceTime, SpinTime, SkidTime, BlinkTime, _slowdownRemaining,
@@ -567,11 +569,7 @@ public sealed record RacerState(
     /// <summary>Монеты, которые машина везёт: подобранные минус штраф за столкновения (как <see cref="Racer.CoinsCollected"/>).</summary>
     public int CoinsCollected(RaceWorld world) => Math.Max(0, CoinsPicked - Racer.CoinsLostFor(world, ObstacleHit));
 
-    public RacerFlags Flags =>
-        (SpinTime > 0 ? RacerFlags.Spinning : 0)
-        | (SkidTime > 0 ? RacerFlags.Skidding : 0)
-        | (BlinkTime > 0 ? RacerFlags.Blinking : 0)
-        | (Finished ? RacerFlags.Finished : 0);
+    public RacerFlags Flags => Racer.FlagsOf(SpinTime, SkidTime, BlinkTime, Finished);
 
     public void Write(PayloadWriter writer)
     {

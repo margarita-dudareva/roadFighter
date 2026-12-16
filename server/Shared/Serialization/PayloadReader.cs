@@ -55,8 +55,6 @@ public ref struct PayloadReader
         }
     }
 
-    public ReadOnlySpan<byte> ReadBytes(int count) => Take(count);
-
     /// <summary>Читает список в формате <see cref="PayloadWriter.WriteList{T}"/>.</summary>
     public T[] ReadList<T>(ItemReader<T> readItem)
     {

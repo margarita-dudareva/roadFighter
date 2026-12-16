@@ -103,24 +103,43 @@ public sealed class ServerConnection : IDisposable
         return result;
     }
 
-    public ValueTask SendAsync(IMessage message) =>
-        _connection is { IsClosed: false } connection
-            ? connection.SendAsync(message)
-            : throw new InvalidOperationException("Нет соединения с сервером.");
+    /// <summary>Текст для игрока, когда сообщение не ушло.</summary>
+    public const string NoConnectionText = "Нет соединения с сервером.";
 
-    /// <summary>Частые сообщения заезда (ввод): по UDP, если он работает, иначе по TCP.</summary>
-    public ValueTask SendRealtimeAsync(IMessage message)
+    /// <summary>
+    /// Отправить, не дожидаясь (для обработчиков интерфейса). Если соединения нет или оно оборвалось,
+    /// <paramref name="onFailure"/> получает текст для игрока; закрытие соединения само придёт через <see cref="Disconnected"/>.
+    /// </summary>
+    public async void Post(IMessage message, Action<string>? onFailure = null)
+    {
+        try
+        {
+            await SendAsync(message);
+        }
+        catch (Exception ex) when (IsSendFailure(ex))
+        {
+            onFailure?.Invoke(NoConnectionText);
+        }
+    }
+
+    /// <summary>Частые сообщения заезда (ввод): по UDP, если он работает, иначе по TCP. Потерю связи покажет <see cref="Disconnected"/>.</summary>
+    public void PostRealtime(IMessage message)
     {
         if (_udp is { IsActive: true } udp && IsConnected)
-        {
             udp.Send(message);
-            return ValueTask.CompletedTask;
-        }
-
-        return SendAsync(message);
+        else
+            Post(message);
     }
 
     public void Dispose() => Close();
+
+    private ValueTask SendAsync(IMessage message) =>
+        _connection is { IsClosed: false } connection
+            ? connection.SendAsync(message)
+            : throw new InvalidOperationException(NoConnectionText);
+
+    private static bool IsSendFailure(Exception ex) =>
+        ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException;
 
     private async Task<AuthResult> AuthenticateAsync(IMessage request)
     {
@@ -153,7 +172,7 @@ public sealed class ServerConnection : IDisposable
             Close();
             return new AuthResult(null, "Сервер не отвечает. Попробуйте ещё раз.");
         }
-        catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
+        catch (Exception ex) when (IsSendFailure(ex))
         {
             Close();
             return new AuthResult(null, "Соединение с сервером потеряно. Попробуйте ещё раз.");

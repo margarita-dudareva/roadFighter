@@ -6,8 +6,8 @@ using RoadFighter.Shared.Protocol;
 namespace RoadFighter.Client;
 
 /// <summary>
-/// Связывает игровое поле с сервером: показывает отсчёт и старт заезда (с seed от сервера), отправляет состояние
-/// своей машины и финиш, рисует машину соперника по его состояниям, показывает итоги и чат комнаты поверх игры.
+/// Связывает игровое поле с сервером: показывает отсчёт и старт заезда (с seed от сервера), отправляет ввод игрока,
+/// передаёт полю снапшоты сервера, показывает итоги, режим наблюдателя и чат комнаты поверх игры.
 /// </summary>
 public sealed class RacePresenter
 {
@@ -27,7 +27,7 @@ public sealed class RacePresenter
 
         _server.MessageReceived += OnMessage;
         // клиент сообщает только ввод; где машина, финиш и время — решает сервер
-        _game.InputsReady += (firstSeq, inputs) => SendRealtime(new PlayerInputMessage(_server.Token, firstSeq, inputs));
+        _game.InputsReady += (firstSeq, inputs) => _server.PostRealtime(new PlayerInputMessage(_server.Token, firstSeq, inputs));
         _game.CloseRequested += Close;
         chat.MessageAdded += message => _game.AddChatLine($"{message.SenderLogin}: {message.Text}");
         chat.NoticeShown += text => _game.AddChatLine(text);
@@ -43,7 +43,7 @@ public sealed class RacePresenter
             return;
 
         _watchRoomId = roomId;
-        Send(new WatchRaceMessage(_server.Token, roomId));
+        _server.Post(new WatchRaceMessage(_server.Token, roomId));
     }
 
     public void CancelWatch()
@@ -53,7 +53,7 @@ public sealed class RacePresenter
 
         var roomId = _watchRoomId;
         _watchRoomId = 0;
-        Send(new StopWatchingRaceMessage(_server.Token, roomId));
+        _server.Post(new StopWatchingRaceMessage(_server.Token, roomId));
     }
 
     /// <summary>Локальная тренировка для одного игрока или двоих за одной клавиатурой.</summary>
@@ -175,28 +175,4 @@ public sealed class RacePresenter
         $"{(cooperative ? "" : $"{r.Place}. ")}{r.Login}   {(r.Finished ? Tracks.FormatTime(r.RaceTimeMs) : "не доехал")}   " +
         (r.CoinsTotal > 0 ? $"монеты {r.CoinsCollected}/{r.CoinsTotal}   " : "") + (r.BolideCaught ? "болид!   " : "")
         + $"+{r.CoinsEarned} на счёт";
-
-    private async void SendRealtime(IMessage message)
-    {
-        try
-        {
-            await _server.SendRealtimeAsync(message);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
-        {
-            // соединение потеряно — LobbyWindow получит Disconnected и закроет поле
-        }
-    }
-
-    private async void Send(IMessage message)
-    {
-        try
-        {
-            await _server.SendAsync(message);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Net.Sockets.SocketException or ObjectDisposedException)
-        {
-            // соединение потеряно — LobbyWindow получит Disconnected и закроет поле
-        }
-    }
 }

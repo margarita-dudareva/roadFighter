@@ -17,6 +17,9 @@ public sealed partial class RoomChatPanel : UserControl
     private static readonly IBrush ActiveTabBrush = new SolidColorBrush(Color.Parse("#3E8E41"));
     private static readonly IBrush UnreadTabBrush = new SolidColorBrush(Color.Parse("#8A6D1F"));
 
+    /// <summary>Сколько последних строк держать в каждой вкладке.</summary>
+    private const int MaxLines = 50;
+
     private RoomChat? _room;
     private LobbyChat? _lobby;
     private Func<string?> _myLogin = () => null;
@@ -139,7 +142,7 @@ public sealed partial class RoomChatPanel : UserControl
     private void Append(StackPanel lines, TextBlock line)
     {
         lines.Children.Add(line);
-        if (lines.Children.Count > RoomChat.HistorySize)
+        if (lines.Children.Count > MaxLines)
             lines.Children.RemoveAt(0);
         // прокрутить после разметки новой строки, иначе её высота ещё неизвестна
         if (lines.IsVisible)

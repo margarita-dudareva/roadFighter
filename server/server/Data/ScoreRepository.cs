@@ -101,12 +101,14 @@ internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
             FROM (
                 SELECT DISTINCT ON (track) track, user_id, race_time_ms, achieved_at
                 FROM scores
-                WHERE race_time_ms > 0 AND track BETWEEN 1 AND 6
+                WHERE race_time_ms > 0 AND track BETWEEN @first AND @last
                 ORDER BY track, race_time_ms, achieved_at
             ) best
             JOIN users u ON u.id = best.user_id
             ORDER BY best.track
             """);
+        command.Parameters.AddWithValue("first", (short)Track.Suburbs);
+        command.Parameters.AddWithValue("last", (short)Track.Countryside);
 
         var result = new List<TrackRecord>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);

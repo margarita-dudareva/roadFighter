@@ -15,10 +15,7 @@ internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        // Запросы выбора для одного игрока выполняются по очереди, даже если пришли с разных соединений.
-        await using var playerLock = new NpgsqlCommand("SELECT id FROM users WHERE id = @id FOR NO KEY UPDATE", connection, transaction);
-        playerLock.Parameters.AddWithValue("id", userId);
-        await playerLock.ExecuteScalarAsync(cancellationToken);
+        await LockPlayerAsync(connection, transaction, userId, cancellationToken);
 
         await using var owned = new NpgsqlCommand(
             "SELECT 1 FROM inventory WHERE user_id = @id AND item_type = @type AND item_code = @code AND quantity > 0",
@@ -26,20 +23,9 @@ internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
         owned.Parameters.AddWithValue("id", userId);
         owned.Parameters.AddWithValue("type", (short)ItemType.Skin);
         owned.Parameters.AddWithValue("code", code);
-        if (number != CarSkins.Starter && await owned.ExecuteScalarAsync(cancellationToken) is null)
-        {
-            await using var debit = new NpgsqlCommand(
-                """
-                UPDATE inventory SET quantity = quantity - @price
-                WHERE user_id = @id AND item_type = @type AND item_code = @code AND quantity >= @price
-                """, connection, transaction);
-            debit.Parameters.AddWithValue("id", userId);
-            debit.Parameters.AddWithValue("type", (short)ItemType.Coins);
-            debit.Parameters.AddWithValue("code", ItemCodes.Coins);
-            debit.Parameters.AddWithValue("price", CarSkins.Price);
-            if (await debit.ExecuteNonQueryAsync(cancellationToken) == 0)
-                return false;
-        }
+        if (number != CarSkins.Starter && await owned.ExecuteScalarAsync(cancellationToken) is null
+            && !await TryDebitCoinsAsync(connection, transaction, userId, CarSkins.Price, cancellationToken))
+            return false;
 
         await using var equip = new NpgsqlCommand(
             """
@@ -67,10 +53,7 @@ internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        // Покупки одного игрока выполняются по очереди, даже если пришли с разных соединений.
-        await using var playerLock = new NpgsqlCommand("SELECT id FROM users WHERE id = @id FOR NO KEY UPDATE", connection, transaction);
-        playerLock.Parameters.AddWithValue("id", userId);
-        await playerLock.ExecuteScalarAsync(cancellationToken);
+        await LockPlayerAsync(connection, transaction, userId, cancellationToken);
 
         await using var current = new NpgsqlCommand(
             "SELECT quantity FROM inventory WHERE user_id = @id AND item_type = @type AND item_code = @code", connection, transaction);
@@ -82,16 +65,7 @@ internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
             return (UpgradePurchase.MaxLevel, level);
 
         var next = (byte)(level + 1);
-        await using var debit = new NpgsqlCommand(
-            """
-            UPDATE inventory SET quantity = quantity - @price
-            WHERE user_id = @id AND item_type = @type AND item_code = @code AND quantity >= @price
-            """, connection, transaction);
-        debit.Parameters.AddWithValue("id", userId);
-        debit.Parameters.AddWithValue("type", (short)ItemType.Coins);
-        debit.Parameters.AddWithValue("code", ItemCodes.Coins);
-        debit.Parameters.AddWithValue("price", CarUpgrades.PriceFor(next));
-        if (await debit.ExecuteNonQueryAsync(cancellationToken) == 0)
+        if (!await TryDebitCoinsAsync(connection, transaction, userId, CarUpgrades.PriceFor(next), cancellationToken))
             return (UpgradePurchase.NotEnoughCoins, level);
 
         await using var raise = new NpgsqlCommand(
@@ -159,5 +133,30 @@ internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
         }
 
         return result;
+    }
+
+    /// <summary>Покупки одного игрока выполняются по очереди, даже если пришли с разных соединений.</summary>
+    private static async Task LockPlayerAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long userId,
+        CancellationToken cancellationToken)
+    {
+        await using var playerLock = new NpgsqlCommand("SELECT id FROM users WHERE id = @id FOR NO KEY UPDATE", connection, transaction);
+        playerLock.Parameters.AddWithValue("id", userId);
+        await playerLock.ExecuteScalarAsync(cancellationToken);
+    }
+
+    /// <summary>Списывает монеты, только если их хватает. <c>false</c> — монет мало, баланс не изменился.</summary>
+    private static async Task<bool> TryDebitCoinsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, long userId,
+        int price, CancellationToken cancellationToken)
+    {
+        await using var debit = new NpgsqlCommand(
+            """
+            UPDATE inventory SET quantity = quantity - @price
+            WHERE user_id = @id AND item_type = @type AND item_code = @code AND quantity >= @price
+            """, connection, transaction);
+        debit.Parameters.AddWithValue("id", userId);
+        debit.Parameters.AddWithValue("type", (short)ItemType.Coins);
+        debit.Parameters.AddWithValue("code", ItemCodes.Coins);
+        debit.Parameters.AddWithValue("price", price);
+        return await debit.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 }

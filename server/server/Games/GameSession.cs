@@ -511,19 +511,16 @@ internal sealed class GameSession : IAsyncDisposable
     private void BroadcastLocked(IMessage message, bool includeSpectators = false, bool realtime = false)
     {
         var packet = MessageSerializer.Serialize(message);
-        foreach (var player in _players)
+        var recipients = _players.Select(p => p.Session);
+        if (includeSpectators)
+            recipients = recipients.Concat(_spectators);
+
+        foreach (var session in recipients)
         {
             if (realtime)
-                player.Session.SendRealtime(packet);
+                session.SendRealtime(packet);
             else
-                player.Session.Send(packet);
+                session.Send(packet);
         }
-
-        if (includeSpectators)
-            foreach (var spectator in _spectators)
-                if (realtime)
-                    spectator.SendRealtime(packet);
-                else
-                    spectator.Send(packet);
     }
 }

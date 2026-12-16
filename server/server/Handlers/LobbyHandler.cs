@@ -25,11 +25,8 @@ internal sealed class LobbyHandler(GameManager games, ScoreRepository scores)
     public async ValueTask HandleCreateRoomAsync(ClientSession session, AuthenticatedUser user, CreateRoomMessage message,
         CancellationToken cancellationToken)
     {
-        if (await TrackLockedAsync(user, message.Track, cancellationToken) is { } locked)
-        {
-            session.Send(locked.ToMessage());
+        if (await RejectLockedTrackAsync(session, user, message.Track, cancellationToken))
             return;
-        }
 
         // При успехе игрок получит RoomState от самой комнаты.
         var result = games.CreateRoom(Player(session, user), message.Name, message.MaxPlayers, message.IsPrivate, message.Track);
@@ -53,11 +50,8 @@ internal sealed class LobbyHandler(GameManager games, ScoreRepository scores)
     public async ValueTask HandleQuickMatchAsync(ClientSession session, AuthenticatedUser user, QuickMatchMessage message,
         CancellationToken cancellationToken)
     {
-        if (await TrackLockedAsync(user, message.Track, cancellationToken) is { } locked)
-        {
-            session.Send(locked.ToMessage());
+        if (await RejectLockedTrackAsync(session, user, message.Track, cancellationToken))
             return;
-        }
 
         var result = games.EnqueueQuickMatch(Player(session, user), message.Track);
         if (result.Error is { } error)
@@ -84,11 +78,8 @@ internal sealed class LobbyHandler(GameManager games, ScoreRepository scores)
     public async ValueTask HandleSetRoomTrackAsync(ClientSession session, AuthenticatedUser user, SetRoomTrackMessage message,
         CancellationToken cancellationToken)
     {
-        if (await TrackLockedAsync(user, message.Track, cancellationToken) is { } locked)
-        {
-            session.Send(locked.ToMessage());
+        if (await RejectLockedTrackAsync(session, user, message.Track, cancellationToken))
             return;
-        }
 
         var room = games.GetRoomOf(user.UserId);
         SendIfError(session, room is null ? NotInRoom() : room.SetTrack(user.UserId, message.Track));
@@ -115,16 +106,20 @@ internal sealed class LobbyHandler(GameManager games, ScoreRepository scores)
     /// «Сельскую местность» выбирает (создаёт комнату, ставит трассу, ищет соперника) только тот, кто прошёл
     /// <see cref="Tracks.CountrysideUnlockTracks"/> других трасс. Войти в такую комнату к другу можно и без этого.
     /// </summary>
-    private async ValueTask<OperationError?> TrackLockedAsync(AuthenticatedUser user, Track track, CancellationToken cancellationToken)
+    /// <returns><c>true</c>, если трасса закрыта и игроку уже отправлена ошибка.</returns>
+    private async ValueTask<bool> RejectLockedTrackAsync(ClientSession session, AuthenticatedUser user, Track track,
+        CancellationToken cancellationToken)
     {
         if (track != Track.Countryside)
-            return null;
+            return false;
 
         var left = Tracks.TracksLeftToUnlock(await scores.GetFinishedTracksAsync(user.UserId, cancellationToken));
-        return left == 0
-            ? null
-            : new OperationError(ErrorCode.TrackLocked,
-                $"«{Tracks.Name(Track.Countryside)}» откроется после финиша на {Tracks.CountrysideUnlockTracks} других трассах — осталось {left}.");
+        if (left == 0)
+            return false;
+
+        session.Send(new ErrorMessage(ErrorCode.TrackLocked,
+            $"«{Tracks.Name(Track.Countryside)}» откроется после финиша на {Tracks.CountrysideUnlockTracks} других трассах — осталось {left}."));
+        return true;
     }
 
     private static RoomPlayer Player(ClientSession session, AuthenticatedUser user) => new(user.UserId, user.Login, session);

@@ -69,39 +69,22 @@ internal sealed class UserRepository(NpgsqlDataSource dataSource)
         return userId;
     }
 
-    public async Task<UserRecord?> FindByLoginHashAsync(byte[] loginHash, CancellationToken cancellationToken)
+    public Task<UserRecord?> FindByLoginHashAsync(byte[] loginHash, CancellationToken cancellationToken) =>
+        FindAsync("login_hash", loginHash, cancellationToken);
+
+    public Task<UserRecord?> FindByIdAsync(long id, CancellationToken cancellationToken) =>
+        FindAsync("id", id, cancellationToken);
+
+    /// <param name="column">Уникальный столбец поиска: <c>id</c> или <c>login_hash</c> (не из ввода игрока).</param>
+    private async Task<UserRecord?> FindAsync<T>(string column, T value, CancellationToken cancellationToken)
     {
         await using var command = dataSource.CreateCommand(
-            """
+            $"""
             SELECT id, login_encrypted, password_hash, password_salt, password_iterations
             FROM users
-            WHERE login_hash = @login_hash
+            WHERE {column} = @value
             """);
-        command.Parameters.AddWithValue("login_hash", loginHash);
-
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-        {
-            return null;
-        }
-
-        return new UserRecord(
-            reader.GetInt64(0),
-            reader.GetFieldValue<byte[]>(1),
-            reader.GetFieldValue<byte[]>(2),
-            reader.GetFieldValue<byte[]>(3),
-            reader.GetInt32(4));
-    }
-
-    public async Task<UserRecord?> FindByIdAsync(long id, CancellationToken cancellationToken)
-    {
-        await using var command = dataSource.CreateCommand(
-            """
-            SELECT id, login_encrypted, password_hash, password_salt, password_iterations
-            FROM users
-            WHERE id = @id
-            """);
-        command.Parameters.AddWithValue("id", id);
+        command.Parameters.AddWithValue("value", value!);
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
