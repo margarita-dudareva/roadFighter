@@ -9,19 +9,20 @@ namespace RoadFighter.Client.Network;
 /// UDP-канал к тому же порту сервера. Раз в секунду шлёт <see cref="UdpHelloMessage"/> (привязка по токену и
 /// keep-alive для NAT) и принимает датаграммы сервера — снапшоты заезда. Канал считается рабочим, пока от сервера
 /// что-то приходило за последние <see cref="ActiveTimeout"/>; иначе ввод идёт по TCP, а сервер сам вернёт снапшоты на TCP.
+/// <para>Работает на «голом» <see cref="Socket"/> (<see cref="SocketType.Dgram"/>), без обёртки <c>UdpClient</c>.</para>
 /// </summary>
 internal sealed class UdpLink : IDisposable
 {
     private static readonly TimeSpan HelloInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ActiveTimeout = TimeSpan.FromSeconds(3);
 
-    private readonly UdpClient _udp;
+    private readonly Socket _udp;
     private readonly string _token;
     private readonly Action<IMessage> _onMessage;
     private readonly CancellationTokenSource _cts = new();
     private long _lastReceivedAt;
 
-    private UdpLink(UdpClient udp, string token, Action<IMessage> onMessage)
+    private UdpLink(Socket udp, string token, Action<IMessage> onMessage)
     {
         _udp = udp;
         _token = token;
@@ -50,8 +51,19 @@ internal sealed class UdpLink : IDisposable
             if (address is null)
                 return null;
 
-            var udp = new UdpClient(address.AddressFamily);
-            udp.Connect(address, port);
+            // Connect у UDP-сокета ничего не отправляет: только запоминает адрес сервера для Send/Receive
+            // и отбрасывает датаграммы с чужих адресов.
+            var udp = new Socket(address.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                udp.Connect(address, port);
+            }
+            catch
+            {
+                udp.Dispose();
+                throw;
+            }
+
             return new UdpLink(udp, token, onMessage);
         }
         catch (SocketException)
@@ -64,7 +76,7 @@ internal sealed class UdpLink : IDisposable
     {
         try
         {
-            await _udp.SendAsync(Datagram.Encode(MessageSerializer.Serialize(message)), _cts.Token);
+            await _udp.SendAsync(Datagram.Encode(MessageSerializer.Serialize(message)), SocketFlags.None, _cts.Token);
         }
         catch (Exception ex) when (ex is SocketException or ObjectDisposedException or OperationCanceledException)
         {
@@ -97,12 +109,14 @@ internal sealed class UdpLink : IDisposable
 
     private async Task ReceiveLoopAsync(CancellationToken token)
     {
+        // +1 байт: датаграмма больше лимита не уместится целиком, и TryDecode её отбросит
+        var buffer = new byte[Datagram.MaxSize + 1];
         while (!token.IsCancellationRequested)
         {
             try
             {
-                var result = await _udp.ReceiveAsync(token);
-                if (!Datagram.TryDecode(result.Buffer, out var packet))
+                var length = await _udp.ReceiveAsync(buffer, SocketFlags.None, token);
+                if (!Datagram.TryDecode(buffer.AsMemory(0, length), out var packet))
                     continue;
 
                 var message = MessageSerializer.Deserialize(packet);
