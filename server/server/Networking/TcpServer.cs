@@ -92,8 +92,13 @@ internal sealed class TcpServer : IAsyncDisposable
         }
 
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_cts.Token));
-        _logger.LogInformation("Сервер слушает {EndPoint} (протокол v{Version}).", LocalEndPoint, ProtocolConstants.Version);
+        _logger.LogInformation("RoadFighter {AppVersion}: сервер слушает {EndPoint} (протокол v{Version}).",
+            AppVersion, LocalEndPoint, ProtocolConstants.Version);
     }
+
+    /// <summary>Версия сборки из Directory.Build.props, например «1.0.0».</summary>
+    private static string AppVersion =>
+        typeof(TcpServer).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?";
 
     /// <summary>
     /// Корректная остановка: перестаём принимать подключения, рассылаем клиентам Disconnect
