@@ -4,15 +4,16 @@ using RoadFighter.Shared.Networking;
 
 namespace RoadFighter.Server.Tests.Infrastructure;
 
-/// <summary>UDP-канал тестового клиента: датаграммы на порт сервера и обратно.</summary>
+/// <summary>UDP-канал тестового клиента на «голом» <see cref="Socket"/>: датаграммы на порт сервера и обратно.</summary>
 internal sealed class UdpTestChannel : IDisposable
 {
-    private readonly UdpClient _udp = new(AddressFamily.InterNetwork);
+    private readonly Socket _udp = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+    private readonly byte[] _buffer = new byte[Datagram.MaxSize + 1];
 
     public UdpTestChannel(TestServer server) => _udp.Connect(server.LocalEndPoint);
 
     public async Task SendAsync(IMessage message) =>
-        await _udp.SendAsync(Datagram.Encode(MessageSerializer.Serialize(message)));
+        await _udp.SendAsync(Datagram.Encode(MessageSerializer.Serialize(message)), SocketFlags.None);
 
     /// <summary>Ждёт датаграмму нужного типа; <c>null</c>, если за <paramref name="timeout"/> такой не пришло.</summary>
     public async Task<T?> TryReceiveAsync<T>(TimeSpan timeout, Func<T, bool>? predicate = null)
@@ -23,8 +24,8 @@ internal sealed class UdpTestChannel : IDisposable
         {
             while (true)
             {
-                var result = await _udp.ReceiveAsync(cts.Token);
-                if (Datagram.TryDecode(result.Buffer, out var packet)
+                var length = await _udp.ReceiveAsync(_buffer, SocketFlags.None, cts.Token);
+                if (Datagram.TryDecode(_buffer.AsMemory(0, length), out var packet)
                     && MessageSerializer.Deserialize(packet) is T typed
                     && (predicate is null || predicate(typed)))
                     return typed;
