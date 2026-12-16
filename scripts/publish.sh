@@ -8,6 +8,9 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 dist="$root/dist"
+# Версия из Directory.Build.props попадает в имя папки и архива: RoadFighter-Windows-1.0.0.zip
+version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Directory.Build.props")"
+[[ -n "$version" ]] || { printf 'Не найдена <Version> в Directory.Build.props\n' >&2; exit 1; }
 rids=("$@")
 [[ ${#rids[@]} -eq 0 ]] && rids=(win-x64 osx-arm64 osx-x64)
 
@@ -19,9 +22,9 @@ publish() { # publish <проект> <rid> <папка>
 
 for rid in "${rids[@]}"; do
     case "$rid" in
-        win-x64)   name="RoadFighter-Windows" ;;
-        osx-arm64) name="RoadFighter-macOS-AppleSilicon" ;;
-        osx-x64)   name="RoadFighter-macOS-Intel" ;;
+        win-x64)   name="RoadFighter-Windows-$version" ;;
+        osx-arm64) name="RoadFighter-macOS-AppleSilicon-$version" ;;
+        osx-x64)   name="RoadFighter-macOS-Intel-$version" ;;
         *) printf 'Неизвестная платформа %s (нужно win-x64, osx-arm64 или osx-x64)\n' "$rid" >&2; exit 1 ;;
     esac
 
@@ -40,6 +43,8 @@ for rid in "${rids[@]}"; do
     fi
 
     cp "$root/RUNNING.md" "$out/RUNNING.md"
+    printf 'RoadFighter %s (протокол v%s)\n' "$version" \
+        "$(sed -n 's/.*const ushort Version = \([0-9]*\);.*/\1/p' "$root/server/Shared/Protocol/ProtocolConstants.cs")" > "$out/VERSION.txt"
     (cd "$dist" && zip -qry "$name.zip" "$name")
     printf '   готово: %s.zip\n' "$out"
 done

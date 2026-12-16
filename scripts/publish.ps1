@@ -4,7 +4,11 @@
 $ErrorActionPreference = 'Stop'
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
-$name = 'RoadFighter-Windows'
+# Версия из Directory.Build.props попадает в имя папки и архива: RoadFighter-Windows-1.0.0.zip
+$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Encoding UTF8)).Project.PropertyGroup.Version
+if (-not $version) { throw 'Не найдена <Version> в Directory.Build.props.' }
+$protocol = (Select-String -Path (Join-Path $root 'server\Shared\Protocol\ProtocolConstants.cs') -Pattern 'const ushort Version = (\d+);').Matches[0].Groups[1].Value
+$name = "RoadFighter-Windows-$version"
 $out = Join-Path $root "dist\$name"
 $zip = "$out.zip"
 
@@ -22,6 +26,7 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 Publish-Project (Join-Path $root 'client\Client\Client.csproj') (Join-Path $out 'Client')
 Publish-Project (Join-Path $root 'server\server\server.csproj') (Join-Path $out 'Server')
 Copy-Item (Join-Path $root 'RUNNING.md') (Join-Path $out 'RUNNING.md')
+Set-Content -Path (Join-Path $out 'VERSION.txt') -Value "RoadFighter $version (протокол v$protocol)" -Encoding UTF8
 
 Compress-Archive -Path $out -DestinationPath $zip
 Write-Host "   готово: $zip"
