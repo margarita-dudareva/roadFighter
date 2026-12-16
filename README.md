@@ -72,7 +72,7 @@ RoadFighter.sln
 ├── tests/
 │   ├── RoadFighter.Shared.Tests/  юнит-тесты фрейминга, сериализации, логики заезда и погони
 │   └── RoadFighter.Server.Tests/  интеграционные тесты сервера (реальные сокеты + PostgreSQL)
-├── docs/                          architecture.md, database.md, messages.md (все сообщения v13), assets-needed.md, release-1.0.md;
+├── docs/                          architecture.md, database.md, messages.md (все сообщения v13), assets-needed.md, release-1.0.md, demo-script.md;
 │                                  протокол по версиям: protocol-v3.md (база) и изменения v4–v5, v6–v7, v8, v9–v11, v12, v13
 ├── scripts/                       publish.sh / publish.ps1 — готовые сборки; run-local-server.sh — сервер на Mac
 ├── RUNNING.md                     запуск на macOS и Windows, подключение по сети
@@ -337,7 +337,7 @@ dotnet test        # около 265 тестов: 152 в RoadFighter.Shared.Test
 | 1 | 8.4 | Запустить сборки из `dist/` на чистых Windows и Mac, игра по сети между ними | Тестеры |
 | 1 | 8.2 | Баланс по итогам живого теста: скорость, цены улучшений, частота препятствий | Тестеры |
 | 1 | 0.3 | Роли участников в README | Команда |
-| 1 | 9.2–9.3 | Каждый разбирает весь код ([PROJECT_GUIDE.md](PROJECT_GUIDE.md)), сценарий демо на 5–7 минут, репетиция | — |
+| 1 | 9.2–9.3 | Каждый разбирает весь код ([PROJECT_GUIDE.md](PROJECT_GUIDE.md)); сценарий демо готов — [docs/demo-script.md](docs/demo-script.md), осталась репетиция | — |
 | 2 — когда придут спрайты | 5.5 | Сайгаки (замедление и штраф) и мёд (занос) в лесу | Дизайнер |
 | 2 | 7.1 | Тракторы в потоке машин «Сельской местности» | Дизайнер |
 | 2 | V11 | Эффекты (занос, дым, искры, монета, финиш) и иконки 9 ачивок | Дизайнер |
