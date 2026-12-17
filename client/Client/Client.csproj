@@ -60,6 +60,7 @@
     <!-- звук: OpenAL Soft и его библиотеки под Windows/macOS (client/Client/Audio/SoundSystem.cs) -->
     <PackageReference Include="Silk.NET.OpenAL" Version="2.23.0" />
     <PackageReference Include="Silk.NET.OpenAL.Soft.Native" Version="1.23.1" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
   </ItemGroup>
 
   <ItemGroup>
