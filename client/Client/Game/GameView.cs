@@ -14,7 +14,7 @@ namespace RoadFighter.Client.Game;
 /// <summary>
 /// Игровое поле: холст 640×360, растянутый на всё окно (с сохранением пропорций 16:9) без сглаживания,
 /// чёрные полосы только если окно не 16:9. Слева — своя машина, справа — соперник или бот.
-/// Управление: стрелки или WASD, Пробел — передача, Enter — написать в чат комнаты, M — звук вкл/выкл.
+/// Управление: стрелки или WASD, Пробел — передача, Enter — написать в чат комнаты, M — звук, N — музыка.
 /// <para>
 /// Сетевой заезд: <see cref="ShowCountdown"/> → <see cref="StartRace"/> → снапшоты (<see cref="ApplySnapshot"/>) →
 /// <see cref="ShowResults"/>. Сервер — источник истины: клиент только шлёт ввод (<see cref="InputsReady"/>) и, чтобы
@@ -299,6 +299,7 @@ public sealed class GameView : Control
     public void Stop()
     {
         SoundSystem.Instance.StopEngines();
+        SoundSystem.Instance.StopMusic();
         _phase = Phase.Idle;
         _results = [];
         _observedRacers = [];
@@ -346,6 +347,7 @@ public sealed class GameView : Control
         }
 
         _config = config;
+        SoundSystem.Instance.PlayMusic(config.Theme); // у каждой локации своя мелодия; та же трасса — не перезапускаем
         _world = new RaceWorld(config.Layout, config.Seed);
         _chaseCourse = config.Layout.HasWolfChase ? new WolfChaseCourse(config.Layout, config.Seed) : null;
         _chaseState = _chaseCourse?.InitialState;
@@ -382,6 +384,8 @@ public sealed class GameView : Control
         if (!IsVisible || _phase == Phase.Idle || TopLevel.GetTopLevel(this) is not { } top)
         {
             SoundSystem.Instance.StopEngines();
+            if (!IsVisible)
+                SoundSystem.Instance.StopMusic();
             _loopActive = false;
             return;
         }
@@ -502,6 +506,10 @@ public sealed class GameView : Control
                 break;
             case Key.M:
                 SoundSystem.Instance.Muted = !SoundSystem.Instance.Muted;
+                InvalidateVisual();
+                break;
+            case Key.N:
+                SoundSystem.Instance.MusicEnabled = !SoundSystem.Instance.MusicEnabled;
                 InvalidateVisual();
                 break;
             case Key.Enter when IsRaceInProgress:
@@ -832,14 +840,21 @@ public sealed class GameView : Control
             DrawText(context, text, TrackConfig.ScreenWidth / 2.0, 144 - size / 2, size, Brushes.Gold, centered: true);
         }
         if (_phase == Phase.Countdown || _phase == Phase.Offline && _tick < 3 * RaceRules.TickRate)
-            DrawText(context, TwoLocalPlayers ? "Передача: Пробел (стрелки) · Left Shift (WASD) · M — звук" : "Пробел — передача 1/2 · M — звук",
+            DrawText(context, TwoLocalPlayers ? "Передача: Пробел (стрелки) · Left Shift (WASD) · M — звук · N — музыка" : "Пробел — передача 1/2 · M — звук · N — музыка",
                 TrackConfig.ScreenWidth / 2.0, 180, 11, Brushes.White, centered: true);
     }
 
     private static void DrawMutedBadge(DrawingContext context, double width)
     {
-        if (SoundSystem.Instance is { Available: true, Muted: true })
-            DrawText(context, "Звук выключен (M)", width / 2, 4, 9, Brushes.LightGray, centered: true);
+        var text = SoundSystem.Instance switch
+        {
+            { Available: false } => null,
+            { Muted: true } => "Звук выключен (M)",
+            { MusicEnabled: false } => "Музыка выключена (N)",
+            _ => null,
+        };
+        if (text is not null)
+            DrawText(context, text, width / 2, 4, 9, Brushes.LightGray, centered: true);
     }
 
     /// <summary>

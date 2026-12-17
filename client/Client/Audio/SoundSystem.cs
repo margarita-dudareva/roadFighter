@@ -3,7 +3,8 @@ using Silk.NET.OpenAL;
 
 namespace RoadFighter.Client.Audio;
 
-/// <summary>Короткие звуки игры (файлы assets/categories/sounds, их синтезирует tools/sound/make_sounds.py).</summary>
+/// <summary>Короткие звуки игры (файлы assets/categories/sounds, их синтезирует tools/sound/make_sounds.py).
+/// Музыка локаций — assets/categories/music/&lt;тема трассы&gt;.wav (tools/sound/make_music.py).</summary>
 public enum Sfx { Countdown, Start, Crash, Bump, Skid, Coin, Bolide, Finish, Lose, RamWarning, WolfHit, Gear }
 
 /// <summary>
@@ -17,6 +18,7 @@ public sealed unsafe class SoundSystem
 {
     private const int OneShotSources = 12;
     private const float MasterVolume = 0.7f;
+    private const float MusicVolume = 0.32f;
 
     private static readonly Dictionary<Sfx, string> Files = new()
     {
@@ -34,6 +36,11 @@ public sealed unsafe class SoundSystem
     private uint _engineBuffer;
     private int _nextOneShot;
     private bool _muted;
+    // музыку грузим при первом заезде на трассе (≈1 МБ на локацию), а не все шесть сразу
+    private readonly Dictionary<string, uint> _musicBuffers = [];
+    private uint _musicSource;
+    private string? _musicTheme;
+    private bool _musicEnabled = true;
 
     /// <summary>Создаётся при первом обращении (первый звук в игре), а не при старте окна.</summary>
     public static SoundSystem Instance => _instance ??= new SoundSystem();
@@ -47,6 +54,23 @@ public sealed unsafe class SoundSystem
         {
             _muted = value;
             _al?.SetListenerProperty(ListenerFloat.Gain, value ? 0f : MasterVolume);
+        }
+    }
+
+    /// <summary>Музыка вкл/выкл отдельно от звуков (клавиша N). Выключили — тишина, включили — музыка трассы снова.</summary>
+    public bool MusicEnabled
+    {
+        get => _musicEnabled;
+        set
+        {
+            _musicEnabled = value;
+            if (_al is { } al && _musicTheme is not null)
+            {
+                if (value)
+                    al.SourcePlay(_musicSource);
+                else
+                    al.SourcePause(_musicSource);
+            }
         }
     }
 
@@ -70,6 +94,9 @@ public sealed unsafe class SoundSystem
             _engineBuffer = LoadBuffer(al, "engine");
             for (var i = 0; i < _oneShots.Length; i++)
                 _oneShots[i] = al.GenSource();
+            _musicSource = al.GenSource();
+            al.SetSourceProperty(_musicSource, SourceBoolean.Looping, true);
+            al.SetSourceProperty(_musicSource, SourceFloat.Gain, MusicVolume);
             al.SetListenerProperty(ListenerFloat.Gain, MasterVolume);
             if (al.GetError() != AudioError.NoError)
                 throw new InvalidOperationException("ошибка OpenAL при загрузке звуков");
@@ -138,9 +165,49 @@ public sealed unsafe class SoundSystem
             al.SourceStop(source);
     }
 
+    /// <summary>
+    /// Музыка локации по кругу (<paramref name="theme"/> — папка трассы: suburbs, forest…). Та же уже играет —
+    /// ничего не делает, поэтому отсчёт и старт заезда музыку не перезапускают. Нет файла — тишина.
+    /// </summary>
+    public void PlayMusic(string theme)
+    {
+        if (_al is not { } al || theme == _musicTheme)
+            return;
+
+        al.SourceStop(_musicSource);
+        _musicTheme = null;
+        if (!_musicBuffers.TryGetValue(theme, out var buffer))
+        {
+            try
+            {
+                buffer = LoadBuffer(al, $"avares://RoadFighter.Client/Assets/Music/{theme}.wav");
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine($"[Sound] нет музыки «{theme}»: {e.Message}");
+                return;
+            }
+            _musicBuffers[theme] = buffer;
+        }
+
+        al.SetSourceProperty(_musicSource, SourceInteger.Buffer, (int)buffer);
+        _musicTheme = theme;
+        if (_musicEnabled)
+            al.SourcePlay(_musicSource);
+    }
+
+    public void StopMusic()
+    {
+        if (_al is not { } al || _musicTheme is null)
+            return;
+        al.SourceStop(_musicSource);
+        _musicTheme = null;
+    }
+
     private static uint LoadBuffer(AL al, string name)
     {
-        using var stream = AssetLoader.Open(new Uri($"avares://RoadFighter.Client/Assets/Sounds/{name}.wav"));
+        var uri = name.StartsWith("avares://", StringComparison.Ordinal) ? name : $"avares://RoadFighter.Client/Assets/Sounds/{name}.wav";
+        using var stream = AssetLoader.Open(new Uri(uri));
         var (samples, rate) = ReadWav(stream);
         var buffer = al.GenBuffer();
         fixed (short* data = samples)
@@ -176,9 +243,9 @@ public sealed unsafe class SoundSystem
             }
             else if (id == "data")
             {
+                // WAV хранит отсчёты little-endian — как в памяти x64 и Apple Silicon, копируем разом
                 var samples = new short[size / 2];
-                for (var i = 0; i < samples.Length; i++)
-                    samples[i] = reader.ReadInt16();
+                Buffer.BlockCopy(reader.ReadBytes(samples.Length * 2), 0, samples, 0, samples.Length * 2);
                 return (samples, rate);
             }
             else
