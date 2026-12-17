@@ -41,6 +41,7 @@ public sealed class GameView : Control
     private static readonly IBrush ChatBrush = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
     private static readonly IBrush ProgressTrackBrush = new SolidColorBrush(Color.FromArgb(76, 255, 255, 255));
     private static readonly IBrush ChaseSidebarBrush = new SolidColorBrush(Color.Parse("#201828"));
+    private static readonly IBrush RamWarningBrush = new SolidColorBrush(Color.Parse("#E03A2E"));
 
     private readonly HashSet<Key> _pressed = [];
     // Передачи переключаются нажатием, а не удержанием: false — вторая (высокая), true — первая.
@@ -69,6 +70,8 @@ public sealed class GameView : Control
     private Bitmap? _wolfHitSprite;
     private double _wolfHitUntil;
     private int _shownWolfHits;
+    private WolfRamPhase _shownRamPhase;
+    private float _ramLaneX;
     private RaceSimulation? _offlineChase;
     private long _myUserId;
     private long _opponentId;
@@ -328,6 +331,7 @@ public sealed class GameView : Control
         _offlineChase = null;
         _shownWolfHits = 0;
         _wolfHitUntil = 0;
+        _shownRamPhase = WolfRamPhase.None;
         _effects.Value.Reset();
         _observedRacers = [];
         _tick = 0;
@@ -560,6 +564,35 @@ public sealed class GameView : Control
         }
     }
 
+    /// <summary>
+    /// Фаза тарана волка. Расписание то же, что у сервера (<see cref="WolfChaseCourse.RamPhaseAt"/> по seed и времени),
+    /// поэтому предупреждение не ждёт сети. Полоса тарана — у задней машины в начале прицеливания, как на сервере.
+    /// </summary>
+    private WolfRamPhase CurrentRamPhase()
+    {
+        var active = _chaseCourse is not null && _chaseState is { Caught: false } wolf
+            && wolf.Hits < _config!.Layout.WolfHitsToFinish
+            && _phase is Phase.Racing or Phase.Offline or Phase.Watching;
+        var phase = active ? _chaseCourse!.RamPhaseAt(WorldTime) : WolfRamPhase.None;
+        if (phase == WolfRamPhase.Aiming && _shownRamPhase != WolfRamPhase.Aiming && _observedRacers.Length > 0)
+            _ramLaneX = _observedRacers.MinBy(entry => entry.View.Distance).View.CarX;
+        _shownRamPhase = phase;
+        return phase;
+    }
+
+    /// <summary>Красная полоса перед волком: туда он рванёт. Пока целится — мигает, во время рывка — ярче.</summary>
+    private void DrawRamLane(DrawingContext context, int roadX, float camera, WolfRamPhase phase, double now)
+    {
+        if (phase is not (WolfRamPhase.Aiming or WolfRamPhase.Charging))
+            return;
+
+        var alpha = phase == WolfRamPhase.Charging ? 110 : (byte)(40 + 50 * (0.5 + 0.5 * Math.Sin(now * 12)));
+        var brush = new SolidColorBrush(Color.FromArgb((byte)alpha, 224, 58, 46));
+        var wolfTop = TrackConfig.CarScreenY - Math.Round(_renderedWolfDistance - camera);
+        const int width = 28, length = 150;
+        context.FillRectangle(brush, new Rect(roadX + _ramLaneX - width / 2.0, wolfTop - length, width, length + WolfChaseCourse.WolfSize.Height));
+    }
+
     private static Bitmap LoadWolf(TrackConfig config, string file) =>
         SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{file}", WolfChaseCourse.WolfSize);
 
@@ -601,6 +634,7 @@ public sealed class GameView : Control
 
         var rear = _observedRacers.Min(entry => entry.View.Distance);
         var camera = Math.Max(0, Math.Min(rear - 23, _renderedWolfDistance + 35));
+        var ramPhase = CurrentRamPhase();
         context.FillRectangle(ChaseSidebarBrush, new Rect(0, 0, TrackConfig.ScreenWidth, TrackConfig.ScreenHeight));
         using (context.PushClip(new Rect(roadX, 0, TrackConfig.PieceWidth, TrackConfig.ScreenHeight)))
         {
@@ -615,6 +649,7 @@ public sealed class GameView : Control
                 _effects.Value.DrawUnder(context, roadX, camera, view, now);
             }
 
+            DrawRamLane(context, roadX, camera, ramPhase, now);
             DrawWolf(context, roadX, camera, now);
 
             foreach (var (participant, view) in _observedRacers)
@@ -642,9 +677,18 @@ public sealed class GameView : Control
         DrawText(context, "Волк", right + 8, 11, 14, Brushes.White);
         DrawText(context, $"Столкновения {hits}/{layout.WolfHitsToFinish}", right + 8, 35, 10, Brushes.White);
         DrawProgressBar(context, new Rect(right + 8, 58, 100, 5), (float)hits / layout.WolfHitsToFinish);
-        if (_phase == Phase.Countdown || hits == 0)
+        if (ramPhase is WolfRamPhase.Aiming or WolfRamPhase.Charging)
         {
-            var hint = Format("Сверни перед препятствием. Касание волка завершает погоню.", 10, Brushes.LightGray);
+            // прицеливание мигает, рывок — сплошная плашка
+            if (ramPhase == WolfRamPhase.Charging || (int)(Now * 6) % 2 == 0)
+                context.FillRectangle(RamWarningBrush, new Rect(right, 84, 116, 44), 4);
+            DrawText(context, "ТАРАН!", right + 8, 87, 15, Brushes.White);
+            DrawText(context, "Уйди с красной полосы", right + 8, 110, 10, Brushes.White);
+        }
+        else if (_phase == Phase.Countdown || hits == 0)
+        {
+            var hint = Format("Сверни перед препятствием. Касание волка завершает погоню. Красная полоса — волк идёт на таран, уйди с неё.",
+                10, Brushes.LightGray);
             hint.MaxTextWidth = 110;
             context.DrawText(hint, new Point(right + 4, 90));
         }
