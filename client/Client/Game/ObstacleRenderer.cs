@@ -10,6 +10,7 @@ internal sealed class ObstacleRenderer
 {
     private readonly Bitmap[] _bitmaps;
     private readonly (Bitmap Bitmap, int OffsetX, int OffsetY)? _launcher;
+    private readonly (Bitmap Bitmap, int X, int Ahead)? _warning;
     private readonly bool _crossingSpriteFacesLeft;
 
     public ObstacleRenderer(TrackConfig config)
@@ -30,6 +31,11 @@ internal sealed class ObstacleRenderer
                 $"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{launcher.File}", launcher.Height);
             _launcher = (bitmap, launcher.OffsetX, launcher.OffsetY);
         }
+        if (config.Appearance.LauncherWarning is { } sign)
+        {
+            var bitmap = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/objects/{sign.File}", sign.Height);
+            _warning = (bitmap, sign.X, sign.Ahead);
+        }
     }
 
     /// <param name="obstacleX">Текущий X препятствия с данным индексом для машины этой половины экрана.</param>
@@ -41,6 +47,8 @@ internal sealed class ObstacleRenderer
             var bottom = MathF.Floor(TrackConfig.ScreenHeight + distance - obstacle.WorldY);
             if (obstacle.HasLauncher && _launcher is { } launcher)
                 DrawSprite(context, launcher.Bitmap, offsetX + obstacle.Placement.StartX + launcher.OffsetX, bottom + launcher.OffsetY);
+            if (obstacle.HasLauncher && _warning is { } warning)
+                DrawSprite(context, warning.Bitmap, offsetX + warning.X, bottom + warning.Ahead);
 
             var x = obstacleX(i);
             if (obstacle.IsGone(x) || obstacle.IsWaitingToLaunch(x))

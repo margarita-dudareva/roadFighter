@@ -37,6 +37,8 @@ internal sealed class MountainTrackProfile : TrackProfile
             "mountain/objects/obstacles/snowball_01.png",
         ],
         ObstacleLauncher = new("obstacles/avalanche_edge_01.png", Height: 104, OffsetX: 33, OffsetY: 10),
+        // знак «камнепад» на правой обочине — за 170 px до места обвала, чтобы успеть уйти с правой полосы
+        LauncherWarning = new("rockfall_sign.png", X: RoadRight + 12, Height: 20, Ahead: 170),
         CrossingSpriteFacesLeft = true,
     };
 

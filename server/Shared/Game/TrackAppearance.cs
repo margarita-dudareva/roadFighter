@@ -11,6 +11,9 @@ public readonly record struct MovingBackgroundTexture(string File, int X, int He
 /// <summary>Фоновый спрайт из objects у начала движения препятствия. Смещения заданы от точки старта.</summary>
 public readonly record struct ObstacleLauncherTexture(string File, int Height, int OffsetX = 0, int OffsetY = 0);
 
+/// <summary>Знак у обочины перед местом, откуда вылетает препятствие (предупреждение об обвале).</summary>
+public readonly record struct WarningSignTexture(string File, int X, int Height, int Ahead);
+
 /// <summary>Края дороги в исходных пикселях стартовой и финишной картинок.</summary>
 public readonly record struct FinishTileAlignment((float Left, float Right) Start, (float Left, float Right) Finish);
 
@@ -44,6 +47,7 @@ public sealed class TrackAppearance
     /// <summary>Пути относительно Assets/Road в порядке <see cref="TrackLayout.Obstacles"/>.</summary>
     public string[] ObstacleTextures { get; init; } = [];
     public ObstacleLauncherTexture? ObstacleLauncher { get; init; }
+    public WarningSignTexture? LauncherWarning { get; init; }
     public bool CrossingSpriteFacesLeft { get; init; }
     public bool PlayerSpriteFacesUp { get; init; }
     /// <summary>Болид трассы (cars/bolide.png) нарисован носом вверх. Если нет — при загрузке разворачиваем.</summary>
