@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using RoadFighter.Client.Audio;
 using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
@@ -13,7 +14,7 @@ namespace RoadFighter.Client.Game;
 /// <summary>
 /// Игровое поле: холст 640×360, растянутый на всё окно (с сохранением пропорций 16:9) без сглаживания,
 /// чёрные полосы только если окно не 16:9. Слева — своя машина, справа — соперник или бот.
-/// Управление: стрелки или WASD, Enter — написать в чат комнаты.
+/// Управление: стрелки или WASD, Пробел — передача, Enter — написать в чат комнаты, M — звук вкл/выкл.
 /// <para>
 /// Сетевой заезд: <see cref="ShowCountdown"/> → <see cref="StartRace"/> → снапшоты (<see cref="ApplySnapshot"/>) →
 /// <see cref="ShowResults"/>. Сервер — источник истины: клиент только шлёт ввод (<see cref="InputsReady"/>) и, чтобы
@@ -56,7 +57,7 @@ public sealed class GameView : Control
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<(string Text, double Time)> _chat = [];
     private readonly Lazy<CoinRenderer> _coinRenderer = new(() => new CoinRenderer());
-    private readonly Lazy<EffectsRenderer> _effects = new(() => new EffectsRenderer());
+    private readonly Lazy<EffectsRenderer> _effects;
     private ScrollingTrack? _track;
     private DecorRenderer? _decor;
     private ObstacleRenderer? _obstacleRenderer;
@@ -78,6 +79,7 @@ public sealed class GameView : Control
     private int _shownWolfHits;
     private WolfRamPhase _shownRamPhase;
     private float _ramLaneX;
+    private int _shownCountdown;
     private RaceSimulation? _offlineChase;
     private long _myUserId;
     private long _opponentId;
@@ -102,6 +104,12 @@ public sealed class GameView : Control
     public GameView()
     {
         Focusable = true;
+        _effects = new(() =>
+        {
+            var effects = new EffectsRenderer();
+            effects.EventHappened += OnRaceEvent;
+            return effects;
+        });
         RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
         KeyDown += OnKeyDown;
         KeyUp += (_, e) => _pressed.Remove(e.Key);
@@ -137,6 +145,7 @@ public sealed class GameView : Control
         if (IsWolfChase)
             SetupRemoteRacers([new(1, myName, false, 0, 0, 0, EquippedSkin), new(2, opponentName, false, 0, 0, 0)]);
         _countdownEnd = Now + seconds;
+        _shownCountdown = 0;
         _phase = Phase.Countdown;
         Begin();
     }
@@ -160,6 +169,7 @@ public sealed class GameView : Control
             SetupRemoteRacers(started.Participants);
         _raceStart = Now;
         _phase = Phase.Racing;
+        SoundSystem.Instance.Play(Sfx.Start);
         Begin();
     }
 
@@ -245,6 +255,10 @@ public sealed class GameView : Control
     /// <summary>Итоги заезда поверх поля; Enter или Esc — закрыть.</summary>
     public void ShowResults(IReadOnlyList<string> lines)
     {
+        SoundSystem.Instance.StopEngines();
+        // погоня кончается разом для всех: звук один — пойман или волк остановлен (итоги сервера могут прийти вторыми)
+        if (IsWolfChase && _phase != Phase.Results)
+            SoundSystem.Instance.Play(_chaseState?.Caught == true ? Sfx.Lose : Sfx.Finish);
         _results = lines;
         _resultsShownAt = Now;
         _phase = Phase.Results;
@@ -278,11 +292,13 @@ public sealed class GameView : Control
             _offlineSecond = new PredictedRacer(_world!, CarStats.Base);
         _raceStart = Now;
         _phase = Phase.Offline;
+        SoundSystem.Instance.Play(Sfx.Start);
         Begin();
     }
 
     public void Stop()
     {
+        SoundSystem.Instance.StopEngines();
         _phase = Phase.Idle;
         _results = [];
         _observedRacers = [];
@@ -365,6 +381,7 @@ public sealed class GameView : Control
     {
         if (!IsVisible || _phase == Phase.Idle || TopLevel.GetTopLevel(this) is not { } top)
         {
+            SoundSystem.Instance.StopEngines();
             _loopActive = false;
             return;
         }
@@ -407,6 +424,7 @@ public sealed class GameView : Control
             _renderedWolfDistance += (wolf.Distance - _renderedWolfDistance) * alpha;
         }
 
+        UpdateSound();
         InvalidateVisual();
         top.RequestAnimationFrame(Tick);
     }
@@ -479,7 +497,12 @@ public sealed class GameView : Control
                         _secondLowGear = !_secondLowGear;
                     else
                         _lowGear = !_lowGear;
+                    SoundSystem.Instance.Play(Sfx.Gear, volume: 0.5f);
                 }
+                break;
+            case Key.M:
+                SoundSystem.Instance.Muted = !SoundSystem.Instance.Muted;
+                InvalidateVisual();
                 break;
             case Key.Enter when IsRaceInProgress:
                 _pressed.Clear();
@@ -531,6 +554,7 @@ public sealed class GameView : Control
                 DrawText(context, "Соперник вышел", TrackConfig.HalfWidth * 1.5, 150, 16, Brushes.White, centered: true);
 
             DrawBanner(context);
+            DrawMutedBadge(context, screenWidth);
             DrawChat(context);
             if (_phase == Phase.Results)
                 DrawResults(context);
@@ -566,6 +590,7 @@ public sealed class GameView : Control
         {
             DrawWatchingBadge(context, width, height);
         }
+        DrawMutedBadge(context, width);
     }
 
     /// <summary>
@@ -579,7 +604,10 @@ public sealed class GameView : Control
             && _phase is Phase.Racing or Phase.Offline or Phase.Watching;
         var phase = active ? _chaseCourse!.RamPhaseAt(WorldTime) : WolfRamPhase.None;
         if (phase == WolfRamPhase.Aiming && _shownRamPhase != WolfRamPhase.Aiming && _observedRacers.Length > 0)
+        {
             _ramLaneX = _observedRacers.MinBy(entry => entry.View.Distance).View.CarX;
+            SoundSystem.Instance.Play(Sfx.RamWarning);
+        }
         _shownRamPhase = phase;
         return phase;
     }
@@ -612,6 +640,7 @@ public sealed class GameView : Control
             _wolfHitUntil = now + 0.5;
             var front = _renderedWolfDistance + TrackConfig.ScreenHeight - TrackConfig.CarScreenY;
             _effects.Value.WolfHit(_renderedWolfX, front, now);
+            SoundSystem.Instance.Play(Sfx.WolfHit);
         }
         _shownWolfHits = hits;
 
@@ -698,6 +727,7 @@ public sealed class GameView : Control
         }
 
         DrawBanner(context);
+        DrawMutedBadge(context, TrackConfig.ScreenWidth);
         if (_phase == Phase.Watching)
             DrawWatchingBadge(context, TrackConfig.ScreenWidth, TrackConfig.ScreenHeight);
         else if (_opponentLeft && _phase != Phase.Results)
@@ -802,8 +832,88 @@ public sealed class GameView : Control
             DrawText(context, text, TrackConfig.ScreenWidth / 2.0, 144 - size / 2, size, Brushes.Gold, centered: true);
         }
         if (_phase == Phase.Countdown || _phase == Phase.Offline && _tick < 3 * RaceRules.TickRate)
-            DrawText(context, TwoLocalPlayers ? "Передача: Пробел (стрелки) · Left Shift (WASD)" : "Пробел — передача 1/2",
+            DrawText(context, TwoLocalPlayers ? "Передача: Пробел (стрелки) · Left Shift (WASD) · M — звук" : "Пробел — передача 1/2 · M — звук",
                 TrackConfig.ScreenWidth / 2.0, 180, 11, Brushes.White, centered: true);
+    }
+
+    private static void DrawMutedBadge(DrawingContext context, double width)
+    {
+        if (SoundSystem.Instance is { Available: true, Muted: true })
+            DrawText(context, "Звук выключен (M)", width / 2, 4, 9, Brushes.LightGray, centered: true);
+    }
+
+    /// <summary>
+    /// Чьи машины слышно: своя (в офлайне вдвоём — обе), у зрителя — первая из показанных.
+    /// Соперника не слышно, иначе его удары путаются со своими.
+    /// </summary>
+    private (IRacerView? First, IRacerView? Second) AudibleRacers()
+    {
+        if (_observedRacers.Length == 0)
+            return (_me, _offlineSecond);
+        if (_phase == Phase.Watching)
+            return (_observedRacers[0].View, null);
+
+        IRacerView? mine = null, second = null;
+        foreach (var (participant, view) in _observedRacers)
+        {
+            // на отсчёте погони участники ещё временные (id 1 и 2), поэтому сверяем и по логину
+            if (participant.UserId == _myUserId || participant.Login == _myName)
+                mine ??= view;
+            else if (_offlineChase is not null && !_offlineSolo)
+                second = view;
+        }
+        return (mine, second);
+    }
+
+    private void OnRaceEvent(IRacerView racer, EffectsRenderer.RaceEvent raceEvent)
+    {
+        var (first, second) = AudibleRacers();
+        if (!ReferenceEquals(racer, first) && !ReferenceEquals(racer, second))
+            return;
+        // финиш погони озвучивает ShowResults: там ясно, пойман ли волк
+        if (raceEvent == EffectsRenderer.RaceEvent.Finish && IsWolfChase)
+            return;
+
+        var sound = SoundSystem.Instance;
+        switch (raceEvent)
+        {
+            case EffectsRenderer.RaceEvent.Crash: sound.Play(Sfx.Crash); break;
+            case EffectsRenderer.RaceEvent.Bump: sound.Play(Sfx.Bump, volume: 0.8f); break;
+            case EffectsRenderer.RaceEvent.Skid: sound.Play(Sfx.Skid, volume: 0.6f); break;
+            // монеты в ряду идут подряд — чуть разная высота, чтобы не звенело одной нотой
+            case EffectsRenderer.RaceEvent.Coin: sound.Play(Sfx.Coin, volume: 0.6f, pitch: 1f + racer.CoinsCollected % 3 * 0.06f); break;
+            case EffectsRenderer.RaceEvent.Bolide: sound.Play(Sfx.Bolide); break;
+            case EffectsRenderer.RaceEvent.Finish: sound.Play(Sfx.Finish); break;
+        }
+    }
+
+    /// <summary>Каждый кадр: сигналы отсчёта и моторы (высота тона — от скорости машины).</summary>
+    private void UpdateSound()
+    {
+        var sound = SoundSystem.Instance;
+        if (!sound.Available)
+            return;
+
+        if (_phase == Phase.Countdown)
+        {
+            var number = Math.Max(1, (int)Math.Ceiling(_countdownEnd - Now));
+            if (number != _shownCountdown)
+            {
+                _shownCountdown = number;
+                sound.Play(Sfx.Countdown);
+            }
+        }
+
+        if (_phase is Phase.Results or Phase.Idle)
+        {
+            sound.StopEngines();
+            return;
+        }
+
+        var (first, second) = AudibleRacers();
+        var volume = _phase == Phase.Watching ? 0.2f : 0.35f;
+        sound.SetEngine(0, first is null ? null : first.Speed / CarStats.Base.MaxSpeed, volume);
+        sound.SetEngine(1, second is null ? null : second.Speed / CarStats.Base.MaxSpeed, 0.25f);
     }
 
     private void DrawChat(DrawingContext context)

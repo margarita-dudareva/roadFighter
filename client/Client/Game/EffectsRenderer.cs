@@ -14,6 +14,15 @@ namespace RoadFighter.Client.Game;
 /// </summary>
 public sealed class EffectsRenderer
 {
+    /// <summary>События машины, которые видно по её состоянию; по ним же играют звуки.</summary>
+    public enum RaceEvent { Crash, Bump, Skid, Coin, Bolide, Finish }
+
+    /// <summary>Машина <see cref="IRacerView"/> врезалась, взяла монету и т. п. (вызывается из <see cref="Update"/>).</summary>
+    public event Action<IRacerView, RaceEvent>? EventHappened;
+
+    /// <summary>Самое резкое обычное торможение (тормоз + закрутка), px/с²: всё, что круче, — удар.</summary>
+    private const float MaxSmoothDeceleration = (Racer.BrakeDeceleration + Racer.SpinDeceleration) * 1.5f;
+
     private sealed record Animation(Bitmap[] Frames, double FrameSeconds)
     {
         public double Duration => Frames.Length * FrameSeconds;
@@ -31,6 +40,8 @@ public sealed class EffectsRenderer
         public RacerFlags Flags;
         public int Coins;
         public BolidePhase Bolide;
+        public float Speed;
+        public double LastUpdate;
         public double NextTrail;
         public readonly List<Effect> Under = [];
         public readonly List<Effect> Over = [];
@@ -66,7 +77,7 @@ public sealed class EffectsRenderer
         if (!_trackers.TryGetValue(racer, out var tracker))
         {
             // первая встреча: запоминаем состояние, иначе на старте «сработают» уже собранные монеты
-            _trackers.Add(racer, new Tracker { Flags = racer.Flags, Coins = racer.CoinsCollected, Bolide = racer.Bolide });
+            _trackers.Add(racer, new Tracker { Flags = racer.Flags, Coins = racer.CoinsCollected, Bolide = racer.Bolide, Speed = racer.Speed, LastUpdate = now });
             return;
         }
 
@@ -75,8 +86,23 @@ public sealed class EffectsRenderer
         var y = CarCenterWorldY(racer.Distance);
         var rear = y - TrackConfig.CarHeight / 2f + 4;
 
-        if (flags.HasFlag(RacerFlags.Spinning) && !tracker.Flags.HasFlag(RacerFlags.Spinning))
+        var spinning = flags.HasFlag(RacerFlags.Spinning);
+        if (spinning && !tracker.Flags.HasFlag(RacerFlags.Spinning))
+        {
             Add(tracker.Over, new Effect(_sparks, x, y + TrackConfig.CarHeight / 2f - 4, now, FollowsCar: false));
+            EventHappened?.Invoke(racer, RaceEvent.Crash);
+        }
+        else if (flags.HasFlag(RacerFlags.Skidding) && !tracker.Flags.HasFlag(RacerFlags.Skidding) && !spinning)
+        {
+            EventHappened?.Invoke(racer, RaceEvent.Skid);
+        }
+        else if (!spinning && !flags.HasFlag(RacerFlags.Finished)
+                 && tracker.Speed - racer.Speed > Math.Max(40, tracker.Speed * 0.3f)
+                 && tracker.Speed - racer.Speed > MaxSmoothDeceleration * (now - tracker.LastUpdate))
+        {
+            // наезд без закрутки (сено, прохожий) режет скорость сразу; тормоз столько не снимает даже за долгий кадр
+            EventHappened?.Invoke(racer, RaceEvent.Bump);
+        }
 
         var sliding = (flags & (RacerFlags.Spinning | RacerFlags.Skidding)) != 0;
         if (sliding && racer.Speed > 20 && now >= tracker.NextTrail)
@@ -87,12 +113,23 @@ public sealed class EffectsRenderer
         }
 
         if (racer.CoinsCollected > tracker.Coins)
+        {
             Add(tracker.Over, new Effect(_coin, 0, 6, now, FollowsCar: true));
+            EventHappened?.Invoke(racer, RaceEvent.Coin);
+        }
         if (racer.Bolide == BolidePhase.Caught && tracker.Bolide != BolidePhase.Caught)
+        {
             Add(tracker.Over, new Effect(_bolide, 0, 0, now, FollowsCar: true));
+            EventHappened?.Invoke(racer, RaceEvent.Bolide);
+        }
         if (flags.HasFlag(RacerFlags.Finished) && !tracker.Flags.HasFlag(RacerFlags.Finished))
+        {
             Add(tracker.Over, new Effect(_finish, 0, 10, now, FollowsCar: true));
+            EventHappened?.Invoke(racer, RaceEvent.Finish);
+        }
 
+        tracker.Speed = racer.Speed;
+        tracker.LastUpdate = now;
         tracker.Flags = flags;
         tracker.Coins = racer.CoinsCollected;
         tracker.Bolide = racer.Bolide;
