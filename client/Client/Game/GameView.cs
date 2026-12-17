@@ -64,7 +64,10 @@ public sealed class GameView : Control
     private bool _hasChaseSnapshot;
     private float _renderedWolfX;
     private float _renderedWolfDistance;
-    private Bitmap? _wolfSprite;
+    private Bitmap[] _wolfFrames = [];
+    private Bitmap? _wolfHitSprite;
+    private double _wolfHitUntil;
+    private int _shownWolfHits;
     private RaceSimulation? _offlineChase;
     private long _myUserId;
     private long _opponentId;
@@ -305,9 +308,8 @@ public sealed class GameView : Control
             _traffic = new TrafficRenderer(config);
             _obstacleRenderer = new ObstacleRenderer(config);
             _decor = new DecorRenderer(config);
-            _wolfSprite = config.Appearance.WolfTexture is { } wolf
-                ? SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{wolf}", WolfChaseCourse.WolfSize)
-                : null;
+            _wolfFrames = [.. config.Appearance.WolfFrames.Select(file => LoadWolf(config, file))];
+            _wolfHitSprite = config.Appearance.WolfHitTexture is { } hit ? LoadWolf(config, hit) : null;
         }
         else
         {
@@ -323,6 +325,8 @@ public sealed class GameView : Control
         _renderedWolfX = _chaseState?.X ?? 0;
         _renderedWolfDistance = _chaseState?.Distance ?? 0;
         _offlineChase = null;
+        _shownWolfHits = 0;
+        _wolfHitUntil = 0;
         _observedRacers = [];
         _tick = 0;
         _lowGear = false;
@@ -554,6 +558,33 @@ public sealed class GameView : Control
         }
     }
 
+    private static Bitmap LoadWolf(TrackConfig config, string file) =>
+        SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/{file}", WolfChaseCourse.WolfSize);
+
+    /// <summary>
+    /// Волк: кадры езды по кругу (крутятся колёса), после каждого его столкновения — полсекунды кадр удара
+    /// со звёздами.
+    /// </summary>
+    private void DrawWolf(DrawingContext context, int roadX, float camera, double now)
+    {
+        var hits = _chaseState?.Hits ?? 0;
+        if (hits > _shownWolfHits)
+        {
+            _wolfHitUntil = now + 0.5;
+        }
+        _shownWolfHits = hits;
+
+        var sprite = now < _wolfHitUntil && _wolfHitSprite is not null ? _wolfHitSprite
+            : _wolfFrames.Length > 0 ? _wolfFrames[(int)(now * 12) % _wolfFrames.Length]
+            : null;
+        if (sprite is null)
+            return;
+
+        var wolfY = TrackConfig.CarScreenY - Math.Round(_renderedWolfDistance - camera);
+        context.DrawImage(sprite, new Rect(roadX + _renderedWolfX - sprite.PixelSize.Width / 2.0, wolfY,
+            sprite.PixelSize.Width, sprite.PixelSize.Height));
+    }
+
     /// <summary>Общая камера и шкала волка для сельской погони.</summary>
     private void DrawWolfChase(DrawingContext context)
     {
@@ -573,15 +604,11 @@ public sealed class GameView : Control
             _decor!.Draw(context, roadX, camera, WorldTime);
             _obstacleRenderer!.DrawChase(context, roadX, camera, _chaseCourse!, _chaseState?.FrontDistance ?? 0);
 
-            if (_wolfSprite is { } sprite)
-            {
-                var wolfY = TrackConfig.CarScreenY - Math.Round(_renderedWolfDistance - camera);
-                context.DrawImage(sprite, new Rect(roadX + _renderedWolfX - sprite.PixelSize.Width / 2.0, wolfY,
-                    sprite.PixelSize.Width, sprite.PixelSize.Height));
-            }
+            var now = Now;
+            DrawWolf(context, roadX, camera, now);
 
             foreach (var (participant, view) in _observedRacers)
-                _traffic!.DrawPlayer(context, roadX, view.CarX, view.Flags, Now, participant.SkinNumber, view.Distance - camera);
+                _traffic!.DrawPlayer(context, roadX, view.CarX, view.Flags, now, participant.SkinNumber, view.Distance - camera);
         }
 
         var layout = _config!.Layout;

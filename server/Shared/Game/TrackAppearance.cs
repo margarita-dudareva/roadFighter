@@ -48,5 +48,8 @@ public sealed class TrackAppearance
     public bool PlayerSpriteFacesUp { get; init; }
     /// <summary>Болид трассы (cars/bolide.png) нарисован носом вверх. Если нет — при загрузке разворачиваем.</summary>
     public bool BolideFacesUp { get; init; } = true;
-    public string? WolfTexture { get; init; }
+    /// <summary>Кадры езды волка (cars/…), меняются по кругу; пусто — трасса без погони.</summary>
+    public string[] WolfFrames { get; init; } = [];
+    /// <summary>Кадр «волк врезался» — показывается после каждого столкновения волка.</summary>
+    public string? WolfHitTexture { get; init; }
 }

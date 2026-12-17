@@ -6,7 +6,9 @@ namespace RoadFighter.Shared.Tests;
 public class WolfChaseTests
 {
     [Theory]
-    [InlineData(false, 2)]
+    // обе машины едут прямо с газом: зерно подобрано так, чтобы на их полосах не оказалось препятствий,
+    // от которых машину догоняет волк
+    [InlineData(false, 6)]
     [InlineData(true, 1)]
     public void Chase_FinishesBothCarsWhenWolfHitsTwentyObstacles(bool withBot, int seed)
     {

@@ -14,7 +14,9 @@ internal sealed class CountrysideTrackProfile : TrackProfile
     public override TrackAppearance Appearance => new()
     {
         Theme = "countryside",
-        WolfTexture = "wolf.png",
+        // кадры построены из wolf.png скриптом tools/art/make_all.py (катятся колёса; кадр удара — звёзды)
+        WolfFrames = ["wolf_01.png", "wolf_02.png", "wolf_03.png", "wolf_04.png"],
+        WolfHitTexture = "wolf_hit.png",
         DecorLeftMaxX = 95,
         DecorRightMinX = 225,
         DecorMinPerPiece = 4,
@@ -33,6 +35,7 @@ internal sealed class CountrysideTrackProfile : TrackProfile
             "countryside/objects/obstacles/hay_bale_large_01.png",
             "countryside/objects/obstacles/haystack_01.png",
             "countryside/objects/obstacles/chicken_run_01.png",
+            "countryside/cars/tractor_01.png",
         ],
     };
 
@@ -58,6 +61,8 @@ internal sealed class CountrysideTrackProfile : TrackProfile
                 new(new SpriteSize(32, 29), 1, positions),
                 new(new SpriteSize(19, 17), 1, [new(RoadLeft - 12, RoadRight + 12), new(RoadRight + 12, RoadLeft - 12)],
                     CrossingSpeed: 90),
+                // заглохший трактор на полосе: как стог — удар тормозит; волку засчитывается столкновение
+                new(new SpriteSize(22, 35), 1, [new(LeftLane), new(RightLane)]),
             ],
         };
     }
