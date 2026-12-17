@@ -2,6 +2,12 @@ namespace RoadFighter.Shared.Game;
 
 public readonly record struct WolfChaseState(float X, float Distance, float FrontDistance, int Hits, bool Caught = false);
 
+/// <summary>
+/// Таран волка: <see cref="Aiming"/> — волк выбирает полосу задней машины и встаёт на неё (игроку пора уходить),
+/// <see cref="Charging"/> — рывок вперёд по выбранной полосе, <see cref="Recoil"/> — волк отстаёт и не рулит.
+/// </summary>
+public enum WolfRamPhase : byte { None, Aiming, Charging, Recoil }
+
 /// <summary>Бесконечная дорога: местоположение препятствия определяется его номером и seed заезда.</summary>
 public sealed class WolfChaseCourse(TrackLayout layout, int seed)
 {
@@ -21,6 +27,42 @@ public sealed class WolfChaseCourse(TrackLayout layout, int seed)
         return new RaceObstacle(kind, FirstObstacle + index * Spacing + random.Next(35),
             definition.Size, placement, definition.CrossingSpeed);
     }
+
+    public const float FirstRamTime = 10f;
+    public const float RamAimSeconds = 1.2f;
+    public const float RamChargeSeconds = 0.8f;
+    public const float RamRecoilSeconds = 0.8f;
+    private const float RamInterval = 9f;
+    private const float RamJitter = 3f;
+
+    /// <summary>
+    /// Фаза тарана в момент <paramref name="time"/> (секунды от старта). Расписание задано seed, поэтому клиент
+    /// знает его без сети и заранее показывает предупреждение. Тараны не накладываются: интервал 9 с больше,
+    /// чем разброс старта (3 с) плюс длительность тарана (2,8 с).
+    /// </summary>
+    public WolfRamPhase RamPhaseAt(float time)
+    {
+        if (time < FirstRamTime)
+            return WolfRamPhase.None;
+
+        var last = (int)((time - FirstRamTime) / RamInterval);
+        for (var index = last; index >= Math.Max(0, last - 1); index--)
+        {
+            var elapsed = time - RamStart(index);
+            if (elapsed < 0)
+                continue;
+            if (elapsed < RamAimSeconds)
+                return WolfRamPhase.Aiming;
+            if (elapsed < RamAimSeconds + RamChargeSeconds)
+                return WolfRamPhase.Charging;
+            if (elapsed < RamAimSeconds + RamChargeSeconds + RamRecoilSeconds)
+                return WolfRamPhase.Recoil;
+        }
+        return WolfRamPhase.None;
+    }
+
+    private float RamStart(int index) =>
+        FirstRamTime + index * RamInterval + (float)new Random(unchecked(seed * 83492791 ^ (index + 1) * 1500450271)).NextDouble() * RamJitter;
 
     public int FirstIndex(float worldY) => Math.Max(0, (int)MathF.Floor((worldY - FirstObstacle - 35) / Spacing));
     public int LastIndex(float worldY) => (int)MathF.Floor((worldY - FirstObstacle) / Spacing);
@@ -48,7 +90,12 @@ internal sealed class WolfChase(TrackLayout layout, int seed)
     private const float WolfBraking = 420;
     private const float MinimumWolfGap = 24;
     private const float PaceGain = 3;
+    private const float RamSteerSpeed = 170;
+    private const float RamAcceleration = 650;
+    private const float RamRunUp = 12;
     private readonly WolfChaseCourse _course = new(layout, seed);
+    private WolfRamPhase _ramPhase;
+    private float _ramTargetX;
     private readonly Queue<float> _steering = new();
     private int _lastWolfHit = -1;
     private int _recovery;
@@ -129,28 +176,49 @@ internal sealed class WolfChase(TrackLayout layout, int seed)
         if (next.WorldY - front < Math.Max(60, racer.Speed * 0.37f) || next.Placement.EndX.HasValue)
         {
             // Если цель близко, уходим на противоположную сторону. Волк реагирует с задержкой.
-            target = obstacleX >= (layout.RoadLeft + layout.RoadRight) / 2f
-                ? layout.Lanes[1].X
-                : layout.Lanes[0].X;
+            target = OtherSide(obstacleX);
         }
+        if (_ramPhase is WolfRamPhase.Aiming or WolfRamPhase.Charging && Math.Abs(racer.CarX - _ramTargetX) < 30)
+            target = OtherSide(_ramTargetX); // волк идёт на таран по нашей полосе — уходим с неё
 
         return new RaceInput(true, false, Math.Abs(target - racer.CarX) <= 3 ? 0 : Math.Sign(target - racer.CarX));
     }
 
-    public bool Step(Racer? rear, IReadOnlyList<RaceParticipant> participants)
+    private float OtherSide(float x) =>
+        x >= (layout.RoadLeft + layout.RoadRight) / 2f ? layout.Lanes[1].X : layout.Lanes[0].X;
+
+    /// <param name="time">Время заезда в начале тика — по нему идёт расписание таранов.</param>
+    public bool Step(Racer? rear, IReadOnlyList<RaceParticipant> participants, float time)
     {
         if (rear is null)
             return false;
 
+        var phase = _course.RamPhaseAt(time);
+        if (phase == WolfRamPhase.Aiming && _ramPhase != WolfRamPhase.Aiming)
+            _ramTargetX = rear.CarX; // полоса для тарана выбирается один раз — в начале прицеливания
+        _ramPhase = phase;
+
         _steering.Enqueue(rear.CarX);
-        var targetX = _steering.Count > ReactionTicks ? _steering.Dequeue() : State.X;
-        var stepX = WolfSteerSpeed * RaceRules.TickSeconds;
+        var followX = _steering.Count > ReactionTicks ? _steering.Dequeue() : State.X;
+        var (targetX, steerSpeed) = phase switch
+        {
+            WolfRamPhase.Aiming or WolfRamPhase.Charging => (_ramTargetX, RamSteerSpeed),
+            WolfRamPhase.Recoil => (State.X, 0f), // после рывка волк отстаёт по прямой, иначе зацепил бы увернувшегося
+            _ => (followX, WolfSteerSpeed),
+        };
+        var stepX = steerSpeed * RaceRules.TickSeconds;
         var x = State.X + Math.Clamp(targetX - State.X, -stepX, stepX);
         var speedLimit = _recovery > 0 ? WolfCatchupSpeed / 2 : WolfCatchupSpeed;
-        var idealDistance = rear.Distance - WolfChaseCourse.FollowingDistance;
+        var idealDistance = phase switch
+        {
+            WolfRamPhase.Aiming => rear.Distance - WolfChaseCourse.FollowingDistance - RamRunUp, // разбег
+            WolfRamPhase.Charging => rear.Distance, // рывок вплотную; ближе MinimumWolfGap не подъедет
+            _ => rear.Distance - WolfChaseCourse.FollowingDistance,
+        };
+        var acceleration = phase == WolfRamPhase.Charging ? RamAcceleration : WolfAcceleration;
         var targetSpeed = Math.Clamp(rear.Speed + (idealDistance - State.Distance) * PaceGain, 0, speedLimit);
         var dt = RaceRules.TickSeconds;
-        _wolfSpeed += Math.Clamp(targetSpeed - _wolfSpeed, -WolfBraking * dt, WolfAcceleration * dt);
+        _wolfSpeed += Math.Clamp(targetSpeed - _wolfSpeed, -WolfBraking * dt, acceleration * dt);
         var distance = Math.Clamp(rear.Distance - MinimumWolfGap, State.Distance, State.Distance + _wolfSpeed * dt);
         _wolfSpeed = (distance - State.Distance) / dt;
         _recovery = Math.Max(0, _recovery - 1);

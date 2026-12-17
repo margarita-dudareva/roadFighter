@@ -6,25 +6,28 @@ namespace RoadFighter.Shared.Tests;
 public class WolfChaseTests
 {
     [Theory]
-    // обе машины едут прямо с газом: зерно подобрано так, чтобы на их полосах не оказалось препятствий,
-    // от которых машину догоняет волк
+    // водители едут с газом по своим полосам и уходят с полосы, когда волк идёт на таран; зерно подобрано так,
+    // чтобы на их пути не оказалось препятствий, после которых машину догоняет волк
     [InlineData(false, 6)]
-    [InlineData(true, 1)]
+    [InlineData(true, 6)]
     public void Chase_FinishesBothCarsWhenWolfHitsTwentyObstacles(bool withBot, int seed)
     {
         var layout = TrackLayout.For(Track.Countryside, trackPieces: 3);
         var race = new RaceSimulation(layout, seed);
         var first = race.AddPlayer(1, "Alice", CarStats.Base);
         var second = withBot ? race.AddBot(-1, "Бот", CarStats.Base) : race.AddPlayer(2, "Bob", CarStats.Base);
-        var gas = new RaceInput(Throttle: true, Brake: false, Steer: 0).Pack();
-        first.AddInputs(1, [gas]);
-        second.AddInputs(1, [gas]);
+        var drivers = withBot ? new[] { new RamDodger(first, layout, seed) } : [new RamDodger(first, layout, seed), new(second, layout, seed)];
         Assert.NotEqual(first.Racer.CarX, second.Racer.CarX);
         var hits = 0;
+        var rams = 0;
         var passedOrdinaryFinish = false;
 
         while (!race.IsOver && race.Time < 120)
         {
+            foreach (var driver in drivers)
+                driver.Drive(race);
+            if (drivers[0].Phase(race) == WolfRamPhase.Charging)
+                rams++;
             race.Step();
             var count = race.Chase!.Value.Hits;
             Assert.InRange(count, hits, hits + 1);
@@ -37,11 +40,117 @@ public class WolfChaseTests
         }
 
         Assert.True(passedOrdinaryFinish);
+        Assert.True(rams > 0, "за погоню волк хотя бы раз идёт на таран");
         Assert.False(race.Chase!.Value.Caught);
         Assert.Equal(20, hits);
         Assert.True(first.Racer.Finished);
         Assert.True(second.Racer.Finished);
         Assert.Equal(first.Racer.RaceTime, second.Racer.RaceTime);
+    }
+
+    [Fact]
+    public void Ram_ScheduleIsDeterministic_AndPhasesGoInOrder()
+    {
+        var layout = TrackLayout.For(Track.Countryside);
+        var course = new WolfChaseCourse(layout, seed: 5);
+        var copy = new WolfChaseCourse(layout, seed: 5);
+        var previous = WolfRamPhase.None;
+        var rams = 0;
+        for (var tick = 0; tick < 120 * RaceRules.TickRate; tick++)
+        {
+            var time = tick * RaceRules.TickSeconds;
+            var phase = course.RamPhaseAt(time);
+            Assert.Equal(phase, copy.RamPhaseAt(time)); // клиент считает то же расписание, что и сервер
+            if (time < WolfChaseCourse.FirstRamTime)
+                Assert.Equal(WolfRamPhase.None, phase);
+            if (phase != previous)
+            {
+                var expected = previous switch
+                {
+                    WolfRamPhase.None => WolfRamPhase.Aiming,
+                    WolfRamPhase.Aiming => WolfRamPhase.Charging,
+                    WolfRamPhase.Charging => WolfRamPhase.Recoil,
+                    _ => WolfRamPhase.None,
+                };
+                Assert.Equal(expected, phase);
+                if (phase == WolfRamPhase.Aiming)
+                    rams++;
+            }
+            previous = phase;
+        }
+        Assert.InRange(rams, 9, 13); // примерно раз в 9–12 секунд
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Ram_CatchesCarThatStaysInLane_AndMissesCarThatDodges(bool dodge)
+    {
+        var layout = ChaseWithoutObstaclesOnRoad();
+        var race = new RaceSimulation(layout, seed: 1);
+        var player = race.AddPlayer(1, "Alice", CarStats.Base);
+        var driver = new RamDodger(player, layout, 1, dodge);
+        var course = new WolfChaseCourse(layout, 1);
+        var firstRamOver = false;
+
+        while (!race.IsOver && !firstRamOver)
+        {
+            driver.Drive(race);
+            var phase = course.RamPhaseAt(race.Time);
+            race.Step();
+            firstRamOver = phase == WolfRamPhase.Recoil && course.RamPhaseAt(race.Time) == WolfRamPhase.None;
+            if (race.Chase!.Value.Caught)
+                Assert.Equal(WolfRamPhase.Charging, phase); // поймал именно рывок, а не обычная погоня
+        }
+
+        Assert.Equal(!dodge, race.Chase!.Value.Caught);
+    }
+
+    /// <summary>Погоня, где все препятствия стоят за обочиной: волка к машине подводит только таран.</summary>
+    private static TrackLayout ChaseWithoutObstaclesOnRoad()
+    {
+        var countryside = TrackLayout.For(Track.Countryside);
+        return new TrackLayout
+        {
+            Track = Track.Countryside,
+            TrackPieces = countryside.TrackPieces,
+            RoadLeft = countryside.RoadLeft,
+            RoadRight = countryside.RoadRight,
+            PlayerStartX = countryside.PlayerStartX,
+            FinishStripeY = countryside.FinishStripeY,
+            MudSprite = null,
+            WolfHitsToFinish = countryside.WolfHitsToFinish,
+            Lanes = countryside.Lanes,
+            Obstacles = [new(new SpriteSize(10, 10), 1, [new(countryside.RoadLeft - 80)])],
+        };
+    }
+
+    /// <summary>Водитель для тестов: газ, своя полоса; когда волк целится в его полосу — уходит на соседнюю.</summary>
+    private sealed class RamDodger(RaceParticipant participant, TrackLayout layout, int seed, bool dodge = true)
+    {
+        private readonly WolfChaseCourse _course = new(layout, seed);
+        private readonly float _homeX = participant.Racer.CarX;
+        private WolfRamPhase _phase;
+        private float _targetX;
+        private int _seq;
+
+        public WolfRamPhase Phase(RaceSimulation race) => _course.RamPhaseAt(race.Time);
+
+        public void Drive(RaceSimulation race)
+        {
+            var phase = Phase(race);
+            if (phase == WolfRamPhase.Aiming && _phase != WolfRamPhase.Aiming)
+                _targetX = race.Participants.Where(p => !p.Left).MinBy(p => p.Racer.Distance)!.Racer.CarX;
+            _phase = phase;
+
+            var x = participant.Racer.CarX;
+            var goal = _homeX;
+            if (dodge && phase is WolfRamPhase.Aiming or WolfRamPhase.Charging or WolfRamPhase.Recoil
+                && Math.Abs(_homeX - _targetX) < 30)
+                goal = layout.Lanes.Select(lane => (float)lane.X).First(laneX => Math.Abs(laneX - _targetX) > 30);
+            var steer = Math.Abs(goal - x) <= 3 ? 0 : Math.Sign(goal - x);
+            participant.AddInputs(++_seq, [new RaceInput(Throttle: true, Brake: false, Steer: steer).Pack()]);
+        }
     }
 
     [Theory]

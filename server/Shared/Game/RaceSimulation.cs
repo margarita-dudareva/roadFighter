@@ -186,7 +186,7 @@ public sealed class RaceSimulation
         }
         chase.ResolveCarContact(_participants);
         rear = _participants.Where(p => !p.Left).MinBy(p => p.Racer.Distance)?.Racer;
-        if (chase.Step(rear, _participants))
+        if (chase.Step(rear, _participants, time))
             foreach (var participant in _participants)
                 if (!participant.Left)
                     participant.Racer.Finish();
