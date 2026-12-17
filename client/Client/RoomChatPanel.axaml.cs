@@ -16,6 +16,7 @@ public sealed partial class RoomChatPanel : UserControl
     private static readonly IBrush MineBrush = new SolidColorBrush(Color.Parse("#B4E6A7"));
     private static readonly IBrush ActiveTabBrush = new SolidColorBrush(Color.Parse("#3E8E41"));
     private static readonly IBrush UnreadTabBrush = new SolidColorBrush(Color.Parse("#8A6D1F"));
+    private static readonly IBrush TimeBrush = new SolidColorBrush(Color.Parse("#9C8FA8"));
 
     /// <summary>Сколько последних строк держать в каждой вкладке.</summary>
     private const int MaxLines = 50;
@@ -118,6 +119,7 @@ public sealed partial class RoomChatPanel : UserControl
             TextWrapping = TextWrapping.Wrap,
             Inlines =
             [
+                new Run($"{DateTime.Now:HH:mm} ") { FontSize = 18, Foreground = TimeBrush },
                 new Run($"{login}: ") { FontWeight = FontWeight.Bold, Foreground = mine ? MineBrush : Brushes.White },
                 new Run(text),
             ],

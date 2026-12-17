@@ -42,6 +42,12 @@ public sealed class GameView : Control
     private static readonly IBrush ProgressTrackBrush = new SolidColorBrush(Color.FromArgb(76, 255, 255, 255));
     private static readonly IBrush ChaseSidebarBrush = new SolidColorBrush(Color.Parse("#201828"));
     private static readonly IBrush RamWarningBrush = new SolidColorBrush(Color.Parse("#E03A2E"));
+    private static readonly IBrush ResultsPanelBrush = new SolidColorBrush(Color.FromArgb(225, 20, 11, 32));
+    private static readonly IBrush ResultsStripeBrush = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
+    private static readonly IBrush MyResultBrush = new SolidColorBrush(Color.Parse("#B4E6A7"));
+    private static readonly IPen ResultsBorderPen = new Pen(new SolidColorBrush(Color.Parse("#F5B642")), 1);
+    private const double ResultsAppearSeconds = 0.3;
+    private const double ChatFadeSeconds = 1.5;
 
     private readonly HashSet<Key> _pressed = [];
     // Передачи переключаются нажатием, а не удержанием: false — вторая (высокая), true — первая.
@@ -89,6 +95,7 @@ public sealed class GameView : Control
     private byte _opponentRaceSkin;
     private bool _opponentLeft;
     private IReadOnlyList<string> _results = [];
+    private double _resultsShownAt;
     private bool _loopActive;
     private TimeSpan? _lastFrame;
 
@@ -239,6 +246,7 @@ public sealed class GameView : Control
     public void ShowResults(IReadOnlyList<string> lines)
     {
         _results = lines;
+        _resultsShownAt = Now;
         _phase = Phase.Results;
         InvalidateVisual();
     }
@@ -556,11 +564,7 @@ public sealed class GameView : Control
         }
         else
         {
-            const string text = "Наблюдение · Esc — выйти";
-            var label = Format(text, 11, Brushes.White);
-            var left = (width - label.Width) / 2;
-            context.FillRectangle(ShadeBrush, new Rect(left - 7, height - 23, label.Width + 14, 19), 3);
-            context.DrawText(label, new Point(left, height - 20));
+            DrawWatchingBadge(context, width, height);
         }
     }
 
@@ -695,7 +699,7 @@ public sealed class GameView : Control
 
         DrawBanner(context);
         if (_phase == Phase.Watching)
-            DrawText(context, "Наблюдение · Esc — выйти", TrackConfig.ScreenWidth / 2f, 340, 11, Brushes.White, centered: true);
+            DrawWatchingBadge(context, TrackConfig.ScreenWidth, TrackConfig.ScreenHeight);
         else if (_opponentLeft && _phase != Phase.Results)
             DrawText(context, "Напарник вышел", 30, 85, 11, Brushes.White);
         DrawChat(context);
@@ -778,13 +782,25 @@ public sealed class GameView : Control
     private void DrawBanner(DrawingContext context)
     {
         string? text = null;
+        double pop = 0, opacity = 1;
         if (_phase == Phase.Countdown)
-            text = Math.Max(1, (int)Math.Ceiling(_countdownEnd - Now)).ToString(CultureInfo.InvariantCulture);
+        {
+            var left = _countdownEnd - Now;
+            text = Math.Max(1, (int)Math.Ceiling(left)).ToString(CultureInfo.InvariantCulture);
+            pop = left - Math.Floor(left); // каждая цифра «выскакивает» крупной и за секунду садится на место
+        }
         else if (_phase == Phase.Racing && Now - _raceStart < GoBannerSeconds)
+        {
             text = "СТАРТ!";
+            opacity = 1 - (Now - _raceStart) / GoBannerSeconds;
+        }
 
         if (text is not null)
-            DrawText(context, text, TrackConfig.ScreenWidth / 2.0, 120, 48, Brushes.Gold, centered: true);
+        {
+            using var fade = context.PushOpacity(Math.Clamp(opacity, 0, 1));
+            var size = 48 * (1 + 0.45 * pop * pop);
+            DrawText(context, text, TrackConfig.ScreenWidth / 2.0, 144 - size / 2, size, Brushes.Gold, centered: true);
+        }
         if (_phase == Phase.Countdown || _phase == Phase.Offline && _tick < 3 * RaceRules.TickRate)
             DrawText(context, TwoLocalPlayers ? "Передача: Пробел (стрелки) · Left Shift (WASD)" : "Пробел — передача 1/2",
                 TrackConfig.ScreenWidth / 2.0, 180, 11, Brushes.White, centered: true);
@@ -792,31 +808,64 @@ public sealed class GameView : Control
 
     private void DrawChat(DrawingContext context)
     {
-        _chat.RemoveAll(line => Now - line.Time > ChatLineSeconds);
+        var now = Now;
+        _chat.RemoveAll(line => now - line.Time > ChatLineSeconds);
         // снизу оставляем место под строку ввода чата (она поверх поля, в LobbyWindow)
-        var y = TrackConfig.ScreenHeight - 22 - _chat.Count * 11;
-        foreach (var (text, _) in _chat)
+        var y = TrackConfig.ScreenHeight - 22 - _chat.Count * 12;
+        foreach (var (text, time) in _chat)
         {
+            // последние полторы секунды строка плавно гаснет, а не пропадает рывком
+            var left = ChatLineSeconds - (now - time);
+            using var fade = context.PushOpacity(Math.Clamp(left / ChatFadeSeconds, 0, 1));
             var formatted = Format(text, 9, Brushes.White);
-            context.FillRectangle(ChatBrush, new Rect(2, y - 1, formatted.Width + 6, 11));
-            context.DrawText(formatted, new Point(5, y));
-            y += 11;
+            context.FillRectangle(ChatBrush, new Rect(2, y - 1, formatted.Width + 8, 12), 3);
+            context.DrawText(formatted, new Point(6, y));
+            y += 12;
         }
+    }
+
+    /// <summary>Плашка режима зрителя: мигающая «запись» и подсказка, как выйти.</summary>
+    private void DrawWatchingBadge(DrawingContext context, double width, double height)
+    {
+        var label = Format("НАБЛЮДЕНИЕ · Esc — выйти", 11, Brushes.White);
+        var left = (width - label.Width) / 2 + 6;
+        context.FillRectangle(ShadeBrush, new Rect(left - 19, height - 24, label.Width + 27, 20), 10);
+        if ((int)(Now * 2) % 2 == 0)
+            context.DrawEllipse(RamWarningBrush, null, new Point(left - 9, height - 14), 4, 4);
+        context.DrawText(label, new Point(left, height - 21));
     }
 
     private void DrawResults(DrawingContext context, int screenWidth = TrackConfig.ScreenWidth,
         int screenHeight = TrackConfig.ScreenHeight, string exitHint = "Enter — в лобби", string title = "Итоги заезда")
     {
-        const double width = 400, lineHeight = 18;
-        var height = 50 + _results.Count * lineHeight;
+        const double width = 420, lineHeight = 20;
+        var height = 62 + _results.Count * lineHeight;
         var left = (screenWidth - width) / 2;
         var top = (screenHeight - height) / 2;
-        context.FillRectangle(ShadeBrush, new Rect(left, top, width, height));
 
-        DrawText(context, title, screenWidth / 2.0, top + 6, 16, Brushes.Gold, centered: true);
+        // окно итогов проявляется и чуть всплывает (за 0,3 с), поле под ним затемняется
+        var appear = Math.Clamp((Now - _resultsShownAt) / ResultsAppearSeconds, 0, 1);
+        var eased = 1 - Math.Pow(1 - appear, 3);
+        using var fade = context.PushOpacity(eased);
+        context.FillRectangle(ShadeBrush, new Rect(0, 0, screenWidth, screenHeight));
+        using var slide = context.PushTransform(Matrix.CreateTranslation(0, (1 - eased) * 14));
+
+        var panel = new Rect(left, top, width, height);
+        context.DrawRectangle(ResultsPanelBrush, ResultsBorderPen, panel, 6, 6);
+        DrawText(context, title, screenWidth / 2.0, top + 8, 17, Brushes.Gold, centered: true);
         for (var i = 0; i < _results.Count; i++)
-            DrawText(context, _results[i], left + 14, top + 30 + i * lineHeight, 12, Brushes.White);
-        DrawText(context, exitHint, screenWidth / 2.0, top + height - 18, 10, Brushes.LightGray, centered: true);
+        {
+            var rowTop = top + 34 + i * lineHeight;
+            if (i % 2 == 0)
+                context.FillRectangle(ResultsStripeBrush, new Rect(left + 8, rowTop - 2, width - 16, lineHeight), 3);
+            var mine = _myName.Length > 0 && _results[i].Contains(_myName, StringComparison.Ordinal);
+            DrawText(context, _results[i], left + 16, rowTop, 12, mine ? MyResultBrush : Brushes.White);
+        }
+
+        var hint = Format(exitHint, 10, Brushes.White);
+        var hintLeft = (screenWidth - hint.Width) / 2;
+        context.FillRectangle(ResultsStripeBrush, new Rect(hintLeft - 10, top + height - 22, hint.Width + 20, 16), 8);
+        context.DrawText(hint, new Point(hintLeft, top + height - 21));
     }
 
     private static void DrawText(DrawingContext context, string text, double x, double y, double size, IBrush brush, bool centered = false)
