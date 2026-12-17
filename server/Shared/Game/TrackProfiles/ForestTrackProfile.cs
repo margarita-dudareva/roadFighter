@@ -4,6 +4,7 @@ namespace RoadFighter.Shared.Game;
 
 internal sealed class ForestTrackProfile : TrackProfile
 {
+    private const int RoadLeft = 126;
     private const int RoadRight = 194;
     private const int PlayerStartX = 177;
     private const int OncomingX = 143;
@@ -30,16 +31,21 @@ internal sealed class ForestTrackProfile : TrackProfile
             ("bush4.png", DecorKind.Bush, BushHeight),
             ("beam.png", DecorKind.Bush, 21),
         ],
-        TrafficTextures = [new("mersedes.png", true), new("quadbike.png", true)],
-        MudTheme = "suburbs",
-        ObstacleTextures = ["forest/cars/loggingtruck.png", "forest/objects/beam.png"],
+        TrafficTextures = [new("mersedes.png", true), new("quadbike.png", true), new("buggy.png", true), new("cube.png", true)],
+        MudTexture = "obstacles/honey_puddle_01.png", // в лесу вместо масла — разлитый мёд, тоже заносит
+        ObstacleTextures =
+        [
+            "forest/cars/loggingtruck.png",
+            "forest/objects/beam.png",
+            "forest/objects/obstacles/saiga_run_01.png",
+        ],
     };
 
     internal override TrackLayout CreateLayout(Track track, int trackPieces) => new()
     {
         Track = track,
         TrackPieces = trackPieces,
-        RoadLeft = 126,
+        RoadLeft = RoadLeft,
         RoadRight = RoadRight,
         PlayerStartX = PlayerStartX,
         FinishStripeY = 18,
@@ -48,13 +54,17 @@ internal sealed class ForestTrackProfile : TrackProfile
             new(OncomingX, RaceRules.OncomingLaneSpeed, RaceRules.OncomingTrafficChance, RaceRules.FirstOncomingTrafficPiece),
             new(PlayerStartX, RaceRules.SlowLaneSpeed, RaceRules.ForwardTrafficChance, RaceRules.FirstForwardTrafficPiece),
         ],
-        TrafficSprites = [new(21, 40), new(19, 27)],
+        TrafficSprites = [new(21, 40), new(19, 27), new(19, 28), new(18, 21)],
+        MudSprite = new SpriteSize(32, 24),
         // Лесовоз занимает половину правой полосы, часть спрайта на обочине. Упавшее бревно перекрывает
-        // одну полосу — их объезжают, удар закручивает машину.
+        // одну полосу — их объезжают, удар закручивает машину. Сайгаки перебегают дорогу (как козлы
+        // в горах): наезд — замедление, штраф очков и монет.
         Obstacles =
         [
             new(new SpriteSize(22, 94), 5, [new(RoadRight - 6)], SpinsCar: true),
             new(new SpriteSize(32, 16), 3, [new(OncomingX), new(PlayerStartX)], SpinsCar: true),
+            new(new SpriteSize(28, 21), 3, [new(RoadLeft - 18, RoadRight + 18), new(RoadRight + 18, RoadLeft - 18)],
+                CrossingSpeed: 110f, ScorePenalty: 100, CoinPenalty: RaceRules.CoinPenalty),
         ],
     };
 }
