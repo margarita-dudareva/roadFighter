@@ -40,6 +40,7 @@
     <AvaloniaResource Include="..\..\assets\categories\road\countryside\objects\*.png" Link="Assets\Road\countryside\objects\%(Filename)%(Extension)" />
     <!-- wolf.png — исходник для кадров волка (tools/art), в игру идут wolf_01…04 и wolf_hit -->
     <AvaloniaResource Include="..\..\assets\categories\road\countryside\cars\*.png" Exclude="..\..\assets\categories\road\countryside\cars\wolf.png" Link="Assets\Road\countryside\cars\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\effects\*.png" Link="Assets\Effects\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\**\objects\obstacles\*.png" Link="Assets\Road\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

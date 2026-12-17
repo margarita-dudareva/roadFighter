@@ -49,6 +49,7 @@ public sealed class GameView : Control
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly List<(string Text, double Time)> _chat = [];
     private readonly Lazy<CoinRenderer> _coinRenderer = new(() => new CoinRenderer());
+    private readonly Lazy<EffectsRenderer> _effects = new(() => new EffectsRenderer());
     private ScrollingTrack? _track;
     private DecorRenderer? _decor;
     private ObstacleRenderer? _obstacleRenderer;
@@ -327,6 +328,7 @@ public sealed class GameView : Control
         _offlineChase = null;
         _shownWolfHits = 0;
         _wolfHitUntil = 0;
+        _effects.Value.Reset();
         _observedRacers = [];
         _tick = 0;
         _lowGear = false;
@@ -563,7 +565,7 @@ public sealed class GameView : Control
 
     /// <summary>
     /// Волк: кадры езды по кругу (крутятся колёса), после каждого его столкновения — полсекунды кадр удара
-    /// со звёздами.
+    /// со звёздами и искры у капота.
     /// </summary>
     private void DrawWolf(DrawingContext context, int roadX, float camera, double now)
     {
@@ -571,6 +573,8 @@ public sealed class GameView : Control
         if (hits > _shownWolfHits)
         {
             _wolfHitUntil = now + 0.5;
+            var front = _renderedWolfDistance + TrackConfig.ScreenHeight - TrackConfig.CarScreenY;
+            _effects.Value.WolfHit(_renderedWolfX, front, now);
         }
         _shownWolfHits = hits;
 
@@ -605,10 +609,20 @@ public sealed class GameView : Control
             _obstacleRenderer!.DrawChase(context, roadX, camera, _chaseCourse!, _chaseState?.FrontDistance ?? 0);
 
             var now = Now;
+            foreach (var (_, view) in _observedRacers)
+            {
+                _effects.Value.Update(view, now);
+                _effects.Value.DrawUnder(context, roadX, camera, view, now);
+            }
+
             DrawWolf(context, roadX, camera, now);
 
             foreach (var (participant, view) in _observedRacers)
+            {
                 _traffic!.DrawPlayer(context, roadX, view.CarX, view.Flags, now, participant.SkinNumber, view.Distance - camera);
+                _effects.Value.DrawOver(context, roadX, camera, view, now);
+            }
+            _effects.Value.DrawWorld(context, roadX, camera, now);
         }
 
         var layout = _config!.Layout;
@@ -653,12 +667,16 @@ public sealed class GameView : Control
         using var _ = context.PushClip(new Rect(offsetX, 0, TrackConfig.HalfWidth, TrackConfig.ScreenHeight));
         _track!.Draw(context, offsetX, racer.Distance, racer.Speed);
         _traffic!.DrawMud(context, offsetX, racer.Distance, _world!);
+        var now = Now;
+        _effects.Value.Update(racer, now);
+        _effects.Value.DrawUnder(context, offsetX, racer.Distance, racer, now);
         _decor!.Draw(context, offsetX, racer.Distance, time);
         _coinRenderer.Value.Draw(context, offsetX, racer.Distance, _world!.Coins, racer.CoinTaken);
         _obstacleRenderer!.Draw(context, offsetX, racer.Distance, _world!.Obstacles, racer.ObstacleX);
         _traffic.DrawTraffic(context, offsetX, racer.Distance, _world, time);
         _traffic.DrawBolide(context, offsetX, racer.Distance, racer, _world.BolideX);
-        _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, Now, skin);
+        _traffic.DrawPlayer(context, offsetX, racer.CarX, racer.Flags, now, skin);
+        _effects.Value.DrawOver(context, offsetX, racer.Distance, racer, now);
 
         DrawRaceHud(context, offsetX, racer, name, _world.Layout, _world.Coins.Count, lowGear);
     }

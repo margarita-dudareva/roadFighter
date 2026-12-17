@@ -36,13 +36,22 @@ public static class SpriteLoader
             return new PixelSize(size.Width, size.Height);
         }, rotate180);
 
-    private static Bitmap Load(string uri, Func<PixelRect, PixelSize> targetSize, bool rotate180)
+    /// <summary>
+    /// Без обрезки — картинка целиком в заданном размере. Для кадров анимации: у кадров одинаковое поле,
+    /// а видимая часть разная (облачко растёт), обрезка заставила бы эффект прыгать.
+    /// </summary>
+    public static Bitmap LoadScaled(string uri, PixelSize size) => Load(uri, _ => size, rotate180: false, crop: false);
+
+    private static Bitmap Load(string uri, Func<PixelRect, PixelSize> targetSize, bool rotate180, bool crop = true)
     {
         using var stream = AssetLoader.Open(new Uri(uri));
         using var source = new Bitmap(stream);
-        var crop = VisibleBounds(source);
-        var target = targetSize(crop);
+        var bounds = crop ? VisibleBounds(source) : new PixelRect(source.PixelSize);
+        return Draw(source, bounds, targetSize(bounds), rotate180);
+    }
 
+    private static Bitmap Draw(Bitmap source, PixelRect crop, PixelSize target, bool rotate180)
+    {
         var result = new RenderTargetBitmap(target);
         using (var context = result.CreateDrawingContext())
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
