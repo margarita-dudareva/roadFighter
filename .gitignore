@@ -24,3 +24,7 @@ server/server/Properties/launchSettings.json
 
 # Готовые сборки (scripts/publish.sh, scripts/publish.ps1)
 dist/
+
+# Python (tools/art)
+__pycache__/
+*.pyc
