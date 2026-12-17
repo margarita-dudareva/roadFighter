@@ -2,6 +2,8 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using RoadFighter.Shared.Game;
 using RoadFighter.Shared.Messages;
 
@@ -15,7 +17,7 @@ public sealed partial class AchievementsView : UserControl
     private static readonly IBrush EarnedBrush = new SolidColorBrush(Color.Parse("#FFD695"));
     private static readonly string RewardText = $"+{AchievementCodes.RewardCoins.ToString("N0", CultureInfo.GetCultureInfo("ru-RU"))} монет";
     private readonly HashSet<string> _earned = [];
-    private readonly Dictionary<string, (Border Frame, TextBlock Status, string? Unavailable)> _cards = [];
+    private readonly Dictionary<string, (Border Frame, Image Icon, TextBlock Status, string? Unavailable)> _cards = [];
     private readonly Dictionary<Track, Image> _bolides = [];
     private IReadOnlySet<Track> _collected = new HashSet<Track>();
     private bool _profileLoaded;
@@ -96,9 +98,22 @@ public sealed partial class AchievementsView : UserControl
         footer.Children.Add(status);
         footer.Children.Add(reward);
 
+        // иконка ачивки (assets/categories/achievements/<код>.png); пока не получена — бледная
+        var icon = new Image
+        {
+            Source = new Bitmap(AssetLoader.Open(new Uri($"avares://RoadFighter.Client/Assets/Achievements/{code}.png"))),
+            Width = 80,
+            Height = 80,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+        };
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 18 };
+        Grid.SetColumn(details, 1);
+        header.Children.Add(icon);
+        header.Children.Add(details);
+
         var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 18 };
         Grid.SetRow(footer, 1);
-        layout.Children.Add(details);
+        layout.Children.Add(header);
         layout.Children.Add(footer);
 
         var frame = new Border
@@ -111,14 +126,14 @@ public sealed partial class AchievementsView : UserControl
             Background = CardBrush,
             Child = layout,
         };
-        _cards.Add(code, (frame, status, unavailable));
+        _cards.Add(code, (frame, icon, status, unavailable));
         Cards.Children.Add(frame);
     }
 
     private void UpdateCards()
     {
         var earnedCount = 0;
-        foreach (var (code, (frame, status, unavailable)) in _cards)
+        foreach (var (code, (frame, icon, status, unavailable)) in _cards)
         {
             var earned = _earned.Contains(code);
             if (earned)
@@ -126,6 +141,7 @@ public sealed partial class AchievementsView : UserControl
             status.Text = earned ? "Получено" : unavailable ?? (_profileLoaded ? "Не получено" : null);
             status.Foreground = earned ? EarnedBrush : DescriptionBrush;
             frame.BorderBrush = earned ? EarnedBrush : FrameBrush;
+            icon.Opacity = earned ? 1 : 0.35;
         }
 
         Progress.IsVisible = _profileLoaded;

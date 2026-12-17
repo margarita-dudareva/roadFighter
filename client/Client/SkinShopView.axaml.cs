@@ -143,13 +143,35 @@ public sealed partial class SkinShopView : UserControl
                 Spacing = 8,
                 Children =
                 {
-                    new TextBlock { Text = CarUpgrades.NameFor(kind), FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 12,
+                        Children =
+                        {
+                            new Image { Source = UpgradeIcon(kind), Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Center },
+                            new TextBlock { Text = CarUpgrades.NameFor(kind), FontSize = 24, FontWeight = FontWeight.SemiBold,
+                                Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center },
+                        },
+                    },
                     new TextBlock { Text = effect, FontSize = 18, Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap },
                     level,
                     footer,
                 },
             },
         };
+    }
+
+    /// <summary>Иконка улучшения из assets/categories/upgrades (рисует tools/art/make_all.py).</summary>
+    private static Bitmap UpgradeIcon(UpgradeKind kind)
+    {
+        var file = kind switch
+        {
+            UpgradeKind.MaxSpeed => "max_speed",
+            UpgradeKind.Acceleration => "acceleration",
+            _ => "handling",
+        };
+        return new Bitmap(AssetLoader.Open(new Uri($"avares://RoadFighter.Client/Assets/Upgrades/{file}.png")));
     }
 
     private Border CreateCard(byte number, Bitmap coin)
