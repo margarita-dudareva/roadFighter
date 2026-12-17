@@ -144,7 +144,7 @@ HMAC (для поиска) плюс AES-GCM (для показа). Подроб�
 
 Эффекты и звук сервер не присылает: [`EffectsRenderer`](../client/Client/Game/EffectsRenderer.cs) сам находит
 события (удар, занос, монета, финиш) по разнице состояния машины с прошлым кадром, а `GameView` озвучивает их
-через [`SoundSystem`](../client/Client/Audio/SoundSystem.cs) (OpenAL). Поэтому звук и эффекты не меняют протокол.
+через [`SoundSystem`](../client/Client/Audio/SoundSystem.cs) (OpenAL); там же музыка локации. Поэтому звук и эффекты не меняют протокол.
 
 ### Режимы
 
