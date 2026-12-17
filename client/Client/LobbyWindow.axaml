@@ -8,6 +8,26 @@
         WindowState="FullScreen"
         WindowStartupLocation="CenterScreen"
         Background="#140B20">
+  <Window.Styles>
+    <!-- Переходы между экранами: экран, который становится видимым, плавно проявляется (0,25 с),
+         всплывающее окно — быстрее (0,15 с). Анимация запускается, когда у элемента IsVisible становится True. -->
+    <Style Selector=":is(Control).screen[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.25" Easing="CubicEaseOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector=":is(Control).popup[IsVisible=True]">
+      <Style.Animations>
+        <Animation Duration="0:0:0.15" Easing="CubicEaseOut">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </Window.Styles>
   <!-- Макет рисуется на холсте 1920×1080 и масштабируется под реальный экран -->
   <Grid>
   <Grid IsVisible="{Binding !#Game.IsVisible}" IsHitTestVisible="False" ClipToBounds="True">
@@ -22,7 +42,7 @@
   <Viewbox Stretch="Uniform">
     <Grid x:Name="Root" Width="1920" Height="1080">
       <!-- Главный экран лобби (виден после входа) -->
-      <Grid x:Name="LobbyView" IsVisible="False">
+      <Grid x:Name="LobbyView" Classes="screen" IsVisible="False">
       <Grid Width="450" Height="58" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="104,19,0,0">
         <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right"
                     VerticalAlignment="Center" ToolTip.Tip="Баланс монет">
@@ -119,32 +139,32 @@
                          HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1443,0,0,0" />
       </Grid>
 
-      <local:TrackPickerPopup x:Name="TrackPicker" IsVisible="False" />
+      <local:TrackPickerPopup x:Name="TrackPicker" Classes="popup" IsVisible="False" />
 
       <!-- Экран рекордов: топ-10 трассы (по клику на трассу в колонке «Рейтинг») -->
-      <local:TrackTopPopup x:Name="TrackTop" IsVisible="False" />
+      <local:TrackTopPopup x:Name="TrackTop" Classes="popup" IsVisible="False" />
 
       <!-- Всплывающее окно «Друзья онлайн» (по кнопке «+»), поверх лобби -->
-      <local:OnlineFriendsPopup x:Name="FriendsPopup" IsVisible="False" />
+      <local:OnlineFriendsPopup x:Name="FriendsPopup" Classes="popup" IsVisible="False" />
 
       <!-- Вкладка «Друзья»: рисуется поверх лобби в том же окне -->
-      <local:FriendsView x:Name="Friends" IsVisible="False" />
-      <local:SkinShopView x:Name="SkinShop" IsVisible="False" />
-      <local:AchievementsView x:Name="Achievements" IsVisible="False" />
+      <local:FriendsView x:Name="Friends" Classes="screen" IsVisible="False" />
+      <local:SkinShopView x:Name="SkinShop" Classes="screen" IsVisible="False" />
+      <local:AchievementsView x:Name="Achievements" Classes="screen" IsVisible="False" />
 
       <!-- Предупреждения (например, «сначала удалите текущего напарника») -->
-      <local:MessagePopup x:Name="WarningPopup" IsVisible="False" />
+      <local:MessagePopup x:Name="WarningPopup" Classes="popup" IsVisible="False" />
 
       <!-- Приглашение сыграть вместе — поверх любого экрана после входа -->
-      <local:GameInvitePopup x:Name="InvitePopup" IsVisible="False" />
+      <local:GameInvitePopup x:Name="InvitePopup" Classes="popup" IsVisible="False" />
 
       <!-- Вход и регистрация: показываются при запуске, поверх лобби -->
-      <local:RegisterView x:Name="Register" IsVisible="False" />
-      <local:LoginView x:Name="Login" />
+      <local:RegisterView x:Name="Register" Classes="screen" IsVisible="False" />
+      <local:LoginView x:Name="Login" Classes="screen" />
     </Grid>
   </Viewbox>
   <!-- Игровое поле — вне Viewbox, чтобы масштаб был целым и без сглаживания -->
-  <game:GameView x:Name="Game" IsVisible="False" />
+  <game:GameView x:Name="Game" Classes="screen" IsVisible="False" />
   <!-- Строка ввода чата во время заезда (Enter на игровом поле): Enter — отправить, Esc — отмена -->
   <TextBox x:Name="GameChatInput" IsVisible="False" Width="640" FontSize="24" MaxLength="200"
            HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,16"
