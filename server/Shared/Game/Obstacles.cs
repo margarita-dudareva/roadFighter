@@ -63,6 +63,9 @@ public readonly record struct RaceObstacle(int Kind, int WorldY, SpriteSize Size
     }
 }
 
+/// <summary>
+/// Расставляет препятствия трассы по seed: одинаковый seed — одинаковые препятствия на сервере и у клиента.
+/// </summary>
 public static class ObstacleSpawner
 {
     /// <summary>Препятствия заезда: трасса делится на равные участки, в каждом — одно препятствие на случайном месте.</summary>

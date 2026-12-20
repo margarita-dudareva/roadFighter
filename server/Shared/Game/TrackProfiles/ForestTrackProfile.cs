@@ -2,6 +2,13 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Shared.Game;
 
+/// <summary>
+/// Трасса 2 «Лес»: узкая дорога на две полосы, лесовоз, багги и «кубик» в потоке, перебегающие
+/// сайгаки (замедление и штраф), лужи грязи (занос), лужи мёда и брёвна (закручивают машину).
+/// Все X — в пикселях половины экрана (320 px): центры полос и края дороги сняты с картинки трассы.
+/// <see cref="TrackProfile.Appearance"/> — картинки (нужны только клиенту), <c>CreateLayout</c> — геометрия,
+/// поток и препятствия, по которым и сервер, и клиент строят один и тот же заезд из seed.
+/// </summary>
 internal sealed class ForestTrackProfile : TrackProfile
 {
     private const int RoadLeft = 126;

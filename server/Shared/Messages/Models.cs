@@ -180,6 +180,9 @@ public enum Track : byte
     Countryside = 6,
 }
 
+/// <summary>
+/// Справочник трасс: номера 1–6, русские названия и формат времени заезда (м:сс:сс).
+/// </summary>
 public static class Tracks
 {
     public static bool IsValid(Track track) => track is >= Track.Suburbs and <= Track.Countryside;

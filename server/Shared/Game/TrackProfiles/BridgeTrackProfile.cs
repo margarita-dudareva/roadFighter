@@ -2,6 +2,13 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Shared.Game;
 
+/// <summary>
+/// Трасса 3 «Мост»: четыре полосы и «пробка» — машин в потоке больше, чем на других трассах;
+/// выпавшие с грузовиков коробки и палеты (замедление) и ямы (занос).
+/// Все X — в пикселях половины экрана (320 px): центры полос и края дороги сняты с картинки трассы.
+/// <see cref="TrackProfile.Appearance"/> — картинки (нужны только клиенту), <c>CreateLayout</c> — геометрия,
+/// поток и препятствия, по которым и сервер, и клиент строят один и тот же заезд из seed.
+/// </summary>
 internal sealed class BridgeTrackProfile : TrackProfile
 {
     private const int OuterOncomingX = 112;

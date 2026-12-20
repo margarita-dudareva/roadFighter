@@ -3,6 +3,15 @@ using RoadFighter.Shared.Serialization;
 
 namespace RoadFighter.Shared.Messages;
 
+// Сообщения зрительского режима (Spectator Mode). Сценарий:
+//   1. клиент просит список идущих заездов (GetLiveRaces) — сервер отвечает LiveRaces;
+//   2. клиент выбирает заезд (WatchRace) — сервер отвечает RaceWatchStatus (принят / отказ: приватная команда,
+//      заезд уже кончился) и, если принят, присылает RaceStarted, а дальше те же RaceSnapshot и RaceResults,
+//      что и игрокам этой комнаты;
+//   3. StopWatchingRace — перестать смотреть. Зритель ничего не отправляет в заезд: ввода от него сервер не ждёт.
+// Каждый класс пишет поля в payload в том же порядке, в каком читает (см. docs/messages.md).
+
+/// <summary>Клиент → сервер: «какие заезды сейчас можно посмотреть?»</summary>
 public sealed record GetLiveRacesMessage(string Token) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.GetLiveRaces;
@@ -10,6 +19,7 @@ public sealed record GetLiveRacesMessage(string Token) : IAuthenticatedRequest
     public static GetLiveRacesMessage Read(ref PayloadReader reader) => new(reader.ReadString());
 }
 
+/// <summary>Одна строка списка заездов: номер комнаты, трасса и логины участников.</summary>
 public sealed record LiveRaceInfo(int RoomId, Track Track, IReadOnlyList<string> Logins)
 {
     public void Write(PayloadWriter writer)
@@ -23,6 +33,7 @@ public sealed record LiveRaceInfo(int RoomId, Track Track, IReadOnlyList<string>
         new(reader.ReadInt32(), (Track)reader.ReadByte(), reader.ReadList(static (ref PayloadReader r) => r.ReadString()));
 }
 
+/// <summary>Сервер → клиент: заезды, которые идут прямо сейчас и открыты для зрителей.</summary>
 public sealed record LiveRacesMessage(IReadOnlyList<LiveRaceInfo> Races) : IMessage
 {
     public PacketType Type => PacketType.LiveRaces;
@@ -30,6 +41,7 @@ public sealed record LiveRacesMessage(IReadOnlyList<LiveRaceInfo> Races) : IMess
     public static LiveRacesMessage Read(ref PayloadReader reader) => new(reader.ReadList(LiveRaceInfo.Read));
 }
 
+/// <summary>Клиент → сервер: «хочу смотреть заезд в комнате RoomId».</summary>
 public sealed record WatchRaceMessage(string Token, int RoomId) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.WatchRace;
@@ -43,6 +55,7 @@ public sealed record WatchRaceMessage(string Token, int RoomId) : IAuthenticated
     public static WatchRaceMessage Read(ref PayloadReader reader) => new(reader.ReadString(), reader.ReadInt32());
 }
 
+/// <summary>Клиент → сервер: перестать получать снапшоты этого заезда (зритель вернулся в лобби).</summary>
 public sealed record StopWatchingRaceMessage(string Token, int RoomId) : IAuthenticatedRequest
 {
     public PacketType Type => PacketType.StopWatchingRace;

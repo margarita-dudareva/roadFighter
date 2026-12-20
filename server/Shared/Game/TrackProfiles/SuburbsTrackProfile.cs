@@ -2,6 +2,13 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Shared.Game;
 
+/// <summary>
+/// Трасса 1 «Пригород»: широкая дорога, попутный и встречный поток, лужи масла (занос),
+/// пешеходы на переходе (замедление и штраф) и авария с грузовиком, которую надо объехать.
+/// Все X — в пикселях половины экрана (320 px): центры полос и края дороги сняты с картинки трассы.
+/// <see cref="TrackProfile.Appearance"/> — картинки (нужны только клиенту), <c>CreateLayout</c> — геометрия,
+/// поток и препятствия, по которым и сервер, и клиент строят один и тот же заезд из seed.
+/// </summary>
 internal sealed class SuburbsTrackProfile : TrackProfile
 {
     private const int RoadLeft = 99;

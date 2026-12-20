@@ -2,6 +2,13 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Shared.Game;
 
+/// <summary>
+/// Трасса 4 «Пляж»: лужи пролитых напитков (занос), камни и кучи песка (замедление), серферы
+/// у обочины бросают на дорогу доски (замедление, штраф очков и монет).
+/// Все X — в пикселях половины экрана (320 px): центры полос и края дороги сняты с картинки трассы.
+/// <see cref="TrackProfile.Appearance"/> — картинки (нужны только клиенту), <c>CreateLayout</c> — геометрия,
+/// поток и препятствия, по которым и сервер, и клиент строят один и тот же заезд из seed.
+/// </summary>
 internal sealed class BeachTrackProfile : TrackProfile
 {
     private const int OncomingX = 143;

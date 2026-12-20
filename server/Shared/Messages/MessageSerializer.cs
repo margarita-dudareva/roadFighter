@@ -3,9 +3,21 @@ using RoadFighter.Shared.Serialization;
 
 namespace RoadFighter.Shared.Messages;
 
-/// <summary>Преобразование типизированных сообщений в пакеты и обратно.</summary>
+/// <summary>
+/// Преобразование типизированных сообщений в пакеты и обратно — середина протокола между сокетом и кодом игры.
+/// <para>
+/// Отправка: сообщение (например, <see cref="LoginMessage"/>) само записывает свои поля в <see cref="PayloadWriter"/>
+/// в порядке, описанном в docs/messages.md; получается <see cref="Packet"/> = тип (2 байта) + payload.
+/// Кадр «длина + тип + payload» вокруг него собирает уже <see cref="Framing.FrameEncoder"/>.
+/// </para>
+/// <para>
+/// Приём: по типу пакета выбираем, какой класс читает payload. Неизвестный тип или лишние байты в конце —
+/// <see cref="ProtocolException"/>: такой пакет не обрабатывается, а сервер отвечает ошибкой, а не падает.
+/// </para>
+/// </summary>
 public static class MessageSerializer
 {
+    /// <summary>Сообщение → пакет: тип берётся из сообщения, поля пишутся по порядку в байты payload.</summary>
     public static Packet Serialize(IMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -14,9 +26,14 @@ public static class MessageSerializer
         return new Packet(message.Type, writer.ToArray());
     }
 
+    /// <summary>
+    /// Пакет → сообщение. Таблица ниже — единственное место, где код пакета (<see cref="PacketType"/>) связан
+    /// с классом сообщения; тест ProtocolDocumentationTests сверяет эти коды с docs/messages.md.
+    /// </summary>
     /// <exception cref="ProtocolException">Неизвестный тип пакета или некорректный payload.</exception>
     public static IMessage Deserialize(Packet packet)
     {
+        // PayloadReader — ref struct поверх байтов пакета: читает поля по порядку без лишних копий
         var reader = new PayloadReader(packet.Payload.Span);
         IMessage message = packet.Type switch
         {
@@ -101,6 +118,7 @@ public static class MessageSerializer
 
             _ => throw new ProtocolException($"Неизвестный тип пакета 0x{(ushort)packet.Type:X4}."),
         };
+        // все байты должны быть прочитаны: лишние значат, что клиент и сервер понимают формат по-разному
         reader.EnsureEnd();
         return message;
     }

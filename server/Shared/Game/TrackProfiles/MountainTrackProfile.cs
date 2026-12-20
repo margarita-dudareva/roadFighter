@@ -2,6 +2,14 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Shared.Game;
 
+/// <summary>
+/// Трасса 5 «Горная дорога»: гололёд (занос), сугробы (замедление), козы перебегают дорогу
+/// (замедление и штраф), снежный ком катится поперёк дороги со склона (закручивает), обвал на правую полосу
+/// — за 170 px до него стоит знак «камнепад».
+/// Все X — в пикселях половины экрана (320 px): центры полос и края дороги сняты с картинки трассы.
+/// <see cref="TrackProfile.Appearance"/> — картинки (нужны только клиенту), <c>CreateLayout</c> — геометрия,
+/// поток и препятствия, по которым и сервер, и клиент строят один и тот же заезд из seed.
+/// </summary>
 internal sealed class MountainTrackProfile : TrackProfile
 {
     private const int RoadLeft = 114;

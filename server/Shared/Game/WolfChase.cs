@@ -80,6 +80,10 @@ public sealed class WolfChaseCourse(TrackLayout layout, int seed)
     }
 }
 
+/// <summary>
+/// Волк в погоне «Сельской местности»: каждый тик догоняет машины, по расписанию из seed таранит заднюю,
+/// считает свои столкновения с препятствиями. Пойманная машина заканчивает погоню, 20 столкновений волка — победа игроков.
+/// </summary>
 internal sealed class WolfChase(TrackLayout layout, int seed)
 {
     private const int ReactionTicks = 22;
