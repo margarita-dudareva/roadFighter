@@ -67,25 +67,18 @@ public class BotAndTrackTopTests
     }
 
     [Fact]
-    public async Task BotFinishedFirst_TakesFirstPlace_AndRaceWaitsForPlayer()
+    public async Task BotFinishedFirst_EndsRace_WithoutWaitingForPlayer()
     {
-        await using var server = await TestServer.StartAsync();
+        await using var server = await TestServer.StartAsync(configureGame: o => o.BotSpeedFactor = 0.92f);
         using var alice = await TestClient.ConnectAndRegisterAsync(server, "Alice");
         await alice.SendAsync(new CreateRoomMessage(alice.Token, "solo", 2, IsPrivate: true));
         await alice.WaitForAsync<RoomStateMessage>();
         await alice.SendAsync(new StartGameMessage(alice.Token));
         await alice.WaitForAsync<RaceStartedMessage>();
 
-        // Alice стоит на старте, пока бот не доедет: заезд не кончается — он ждёт игрока
-        await alice.WaitForAsync<RaceSnapshotMessage>(
-            s => s.Racers.Single(r => r.UserId == GameSession.BotUserId).State.Finished, timeout: TimeSpan.FromSeconds(60));
-
-        await using (alice.StartDriving())
-        {
-            var results = (await RaceHelpers.WaitForResultsAsync(alice)).Results;
-            Assert.Equal([(GameSession.BotLogin, 1, true), ("Alice", 2, true)], results.Select(r => (r.Login, r.Place, r.Finished)));
-            Assert.True(results[0].RaceTimeMs < results[1].RaceTimeMs);
-        }
+        // Alice стоит на старте: как только бот доезжает, заезд кончается — игрока не ждут
+        var results = (await alice.WaitForAsync<RaceResultsMessage>(timeout: TimeSpan.FromSeconds(60))).Results;
+        Assert.Equal([(GameSession.BotLogin, 1, true), ("Alice", 2, false)], results.Select(r => (r.Login, r.Place, r.Finished)));
     }
 
     [Fact]

@@ -125,7 +125,9 @@ public sealed class RaceSimulation
 
     /// <summary>Все игроки, оставшиеся в комнате, финишировали.</summary>
     public bool AllPlayersDone => _participants.Where(p => !p.IsBot && !p.Left).All(p => p.Racer.Finished);
-    public bool IsOver => Chase?.Caught == true || AllPlayersDone;
+    /// <summary>Бот доехал раньше игрока — игрок уже проиграл, ждать его не нужно.</summary>
+    public bool BotFinished => _participants.Any(p => p.IsBot && p.Racer.Finished);
+    public bool IsOver => Chase?.Caught == true || AllPlayersDone || BotFinished;
 
     public RaceParticipant AddPlayer(long userId, string login, CarStats stats)
     {

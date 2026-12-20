@@ -79,6 +79,8 @@ internal sealed class TestServer : IAsyncDisposable
             o.RaceTimeLimit = TimeSpan.FromSeconds(15);
             o.TrackPieces = 3;
             o.QuickMatchBotDelay = Timeout.InfiniteTimeSpan; // в тестах быстрого поиска бот не нужен, кроме специального
+            // Финиш бота заканчивает заезд, а тестам с ботом обычно нужен финиш игрока — бот в тестах медленный.
+            o.BotSpeedFactor = 0.3f;
             configureGame?.Invoke(o);
         });
         services.AddRoadFighterServer();
