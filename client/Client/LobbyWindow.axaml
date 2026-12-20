@@ -139,6 +139,10 @@
                          HorizontalAlignment="Left" VerticalAlignment="Top" Margin="1443,0,0,0" />
       </Grid>
 
+      <!-- Пока ищем соперника — управление (над машиной, лобби остаётся кликабельным: «Отмена» доступна) -->
+      <local:ControlsHintPanel x:Name="SearchHint" Classes="popup" IsVisible="False" IsHitTestVisible="False"
+                               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,250,0,0" />
+
       <local:TrackPickerPopup x:Name="TrackPicker" Classes="popup" IsVisible="False" />
 
       <!-- Экран рекордов: топ-10 трассы (по клику на трассу в колонке «Рейтинг») -->

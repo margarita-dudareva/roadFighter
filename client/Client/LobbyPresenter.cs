@@ -479,7 +479,7 @@ public sealed class LobbyPresenter
             case AckMessage ack when ack.RequestType == PacketType.QuickMatch:
                 _lastRequest = Request.None;
                 SetSearching(true);
-                Notify("Ищем соперника… Если никого не найдём за 10 секунд — поедете с компьютером. «Отмена» — прекратить поиск.");
+                Notify("Ищем соперника… Если никого не найдём за 10 секунд — поедете с компьютером."); // подробности и управление — в плашке SearchHint
                 break;
 
             case AckMessage ack when ack.RequestType == PacketType.CancelQuickMatch:

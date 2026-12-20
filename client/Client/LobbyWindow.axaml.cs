@@ -123,7 +123,11 @@ public sealed partial class LobbyWindow : Window
             else
                 _lobby.Play();
         };
-        _lobby.SearchingChanged += searching => PlayButton.Content = searching ? "Отмена" : "Играть";
+        _lobby.SearchingChanged += searching =>
+        {
+            PlayButton.Content = searching ? "Отмена" : "Играть";
+            SearchHint.IsVisible = searching;
+        };
         FriendsTitle.PointerPressed += (_, _) => ShowFriends(true);
         AddTeammateButton.PointerPressed += (_, _) => FriendsPopup.IsVisible = true;
         FriendsPopup.CloseRequested += () => FriendsPopup.IsVisible = false;

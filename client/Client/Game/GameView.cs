@@ -49,6 +49,8 @@ public sealed class GameView : Control
     private static readonly IPen ResultsBorderPen = new Pen(new SolidColorBrush(Color.Parse("#F5B642")), 1);
     private const double ResultsAppearSeconds = 0.3;
     private const double ChatFadeSeconds = 1.5;
+    /// <summary>Сколько секунд после старта видна подсказка по управлению (последнюю секунду гаснет).</summary>
+    private const double ControlsHintSeconds = 4;
 
     private readonly HashSet<Key> _pressed = [];
     // Передачи переключаются нажатием, а не удержанием: false — вторая (высокая), true — первая.
@@ -58,6 +60,9 @@ public sealed class GameView : Control
     private readonly List<(string Text, double Time)> _chat = [];
     private readonly Lazy<CoinRenderer> _coinRenderer = new(() => new CoinRenderer());
     private readonly Lazy<EffectsRenderer> _effects;
+    private readonly Lazy<(Bitmap Wasd, Bitmap Arrows)> _keyIcons = new(() => (
+        SpriteLoader.LoadScaled("avares://RoadFighter.Client/Assets/Ui/keys_wasd.png", new PixelSize(128, 128)),
+        SpriteLoader.LoadScaled("avares://RoadFighter.Client/Assets/Ui/keys_arrows.png", new PixelSize(128, 128))));
     private ScrollingTrack? _track;
     private DecorRenderer? _decor;
     private ObstacleRenderer? _obstacleRenderer;
@@ -270,8 +275,9 @@ public sealed class GameView : Control
     {
         _offlineTrack = track;
         _offlineSolo = solo;
-        _myName = solo ? "Тренировка" : "Игрок 1 (стрелки)";
-        _opponentName = "Игрок 2 (WASD)";
+        // вдвоём за одной клавиатурой: левый игрок — WASD (левая сторона клавиатуры), правый — стрелки
+        _myName = solo ? "Тренировка" : "Игрок 1 (WASD)";
+        _opponentName = "Игрок 2 (стрелки)";
         _opponentLeft = false;
         NewRace(TrackProfiles.Create(track, Environment.TickCount));
         if (IsWolfChase)
@@ -444,10 +450,10 @@ public sealed class GameView : Control
         }
         else if (_offlineChase is { } chase)
         {
-            var input = _offlineSolo ? ReadSoloInput() : ReadInput(_lowGear, Key.Up, Key.Down, Key.Left, Key.Right);
+            var input = _offlineSolo ? ReadSoloInput() : ReadInput(_lowGear, Key.W, Key.S, Key.A, Key.D);
             chase.Participants[0].AddInputs(_tick + 1, [input.Pack()]);
             if (!_offlineSolo)
-                chase.Participants[1].AddInputs(_tick + 1, [ReadInput(_secondLowGear, Key.W, Key.S, Key.A, Key.D).Pack()]);
+                chase.Participants[1].AddInputs(_tick + 1, [ReadInput(_secondLowGear, Key.Up, Key.Down, Key.Left, Key.Right).Pack()]);
             chase.Step();
             ApplyRemoteSnapshot(new RaceSnapshotMessage(0, chase.Tick, chase.Participants
                 .Select(p => new RacerSnapshotEntry(p.Id, p.LastProcessedSeq, p.Racer.Capture())).ToArray(), chase.Chase));
@@ -456,16 +462,16 @@ public sealed class GameView : Control
         }
         else
         {
-            var input = _offlineSecond is null ? ReadSoloInput() : ReadInput(_lowGear, Key.Up, Key.Down, Key.Left, Key.Right);
+            var input = _offlineSecond is null ? ReadSoloInput() : ReadInput(_lowGear, Key.W, Key.S, Key.A, Key.D);
             _me!.Step(input, time);
-            _offlineSecond?.Step(ReadInput(_secondLowGear, Key.W, Key.S, Key.A, Key.D), time);
+            _offlineSecond?.Step(ReadInput(_secondLowGear, Key.Up, Key.Down, Key.Left, Key.Right), time);
         }
         _tick++;
     }
 
     private RaceInput ReadSoloInput() => ReadInput(_lowGear, Key.Up, Key.Down, Key.Left, Key.Right, Key.W, Key.S, Key.A, Key.D);
 
-    /// <summary>Двое за одной клавиатурой: каждый со своими стрелками/WASD и своей передачей.</summary>
+    /// <summary>Двое за одной клавиатурой: левый — WASD, правый — стрелки, у каждого своя передача.</summary>
     private bool TwoLocalPlayers => _phase == Phase.Offline && (_offlineSecond is not null || _offlineChase is not null && !_offlineSolo);
 
     private RaceInput ReadInput(bool lowGear, params Key[] keys)
@@ -497,7 +503,8 @@ public sealed class GameView : Control
             case Key.Space or Key.RightShift or Key.LeftShift when _phase is Phase.Countdown or Phase.Racing or Phase.Offline:
                 if (_pressed.Add(e.Key))
                 {
-                    if (e.Key == Key.LeftShift && TwoLocalPlayers)
+                    // вдвоём: правый Shift — у игрока на стрелках, левый Shift и Пробел — у игрока на WASD
+                    if (e.Key == Key.RightShift && TwoLocalPlayers)
                         _secondLowGear = !_secondLowGear;
                     else
                         _lowGear = !_lowGear;
@@ -561,7 +568,7 @@ public sealed class GameView : Control
             if (_opponentLeft && _phase != Phase.Results)
                 DrawText(context, "Соперник вышел", TrackConfig.HalfWidth * 1.5, 150, 16, Brushes.White, centered: true);
 
-            DrawBanner(context);
+            DrawBanner(context, screenWidth);
             DrawMutedBadge(context, screenWidth);
             DrawChat(context);
             if (_phase == Phase.Results)
@@ -816,8 +823,8 @@ public sealed class GameView : Control
             context.FillRectangle(Brushes.Gold, bar.WithWidth(bar.Width * progress), 2);
     }
 
-    /// <summary>Отсчёт «3, 2, 1» до старта и «СТАРТ!» в первую секунду заезда.</summary>
-    private void DrawBanner(DrawingContext context)
+    /// <summary>Отсчёт «3, 2, 1» до старта, «СТАРТ!» в первую секунду заезда и подсказка по управлению.</summary>
+    private void DrawBanner(DrawingContext context, double width = TrackConfig.ScreenWidth)
     {
         string? text = null;
         double pop = 0, opacity = 1;
@@ -837,11 +844,55 @@ public sealed class GameView : Control
         {
             using var fade = context.PushOpacity(Math.Clamp(opacity, 0, 1));
             var size = 48 * (1 + 0.45 * pop * pop);
-            DrawText(context, text, TrackConfig.ScreenWidth / 2.0, 144 - size / 2, size, Brushes.Gold, centered: true);
+            DrawText(context, text, width / 2, 144 - size / 2, size, Brushes.Gold, centered: true);
         }
-        if (_phase == Phase.Countdown || _phase == Phase.Offline && _tick < 3 * RaceRules.TickRate)
-            DrawText(context, TwoLocalPlayers ? "Передача: Пробел (стрелки) · Left Shift (WASD) · M — звук · N — музыка" : "Пробел — передача 1/2 · M — звук · N — музыка",
-                TrackConfig.ScreenWidth / 2.0, 180, 11, Brushes.White, centered: true);
+        DrawControlsHint(context, width);
+    }
+
+    /// <summary>
+    /// Управление на отсчёте и первые секунды заезда (потом гаснет). Один игрок — WASD или стрелки по выбору;
+    /// двое за одной клавиатурой — WASD над левой половиной, стрелки над правой.
+    /// </summary>
+    private void DrawControlsHint(DrawingContext context, double width)
+    {
+        var shown = _phase switch
+        {
+            Phase.Countdown => 0,
+            Phase.Racing or Phase.Offline => Now - _raceStart,
+            _ => double.MaxValue,
+        };
+        if (shown >= ControlsHintSeconds)
+            return;
+
+        using var fade = context.PushOpacity(Math.Clamp(ControlsHintSeconds - shown, 0, 1));
+        using var smooth = context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality });
+        var (wasd, arrows) = _keyIcons.Value;
+        const double top = 186, icon = 36;
+
+        if (TwoLocalPlayers)
+        {
+            DrawKeysCard(context, wasd, width * 0.25, top, "Левый Shift — передача");
+            DrawKeysCard(context, arrows, width * 0.75, top, "Правый Shift — передача");
+            return;
+        }
+
+        var center = width / 2;
+        context.FillRectangle(ShadeBrush, new Rect(center - 112, top, 224, 70), 6);
+        context.DrawImage(wasd, new Rect(center - 22 - icon, top + 2, icon, icon));
+        DrawText(context, "или", center, top + 13, 10, Brushes.White, centered: true);
+        context.DrawImage(arrows, new Rect(center + 22, top + 2, icon, icon));
+        DrawText(context, "Пробел — передача 1/2", center, top + 40, 10, Brushes.White, centered: true);
+        DrawText(context, _phase == Phase.Offline ? "M — звук · N — музыка" : "Enter — чат · M — звук · N — музыка",
+            center, top + 54, 9, Brushes.LightGray, centered: true);
+    }
+
+    private static void DrawKeysCard(DrawingContext context, Bitmap keys, double center, double top, string gear)
+    {
+        const double icon = 36;
+        context.FillRectangle(ShadeBrush, new Rect(center - 70, top, 140, 70), 6);
+        context.DrawImage(keys, new Rect(center - icon / 2, top + 2, icon, icon));
+        DrawText(context, gear, center, top + 40, 9, Brushes.White, centered: true);
+        DrawText(context, "M — звук · N — музыка", center, top + 54, 9, Brushes.LightGray, centered: true);
     }
 
     private static void DrawMutedBadge(DrawingContext context, double width)

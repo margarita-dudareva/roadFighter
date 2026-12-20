@@ -45,6 +45,7 @@
     <AvaloniaResource Include="..\..\assets\categories\music\*.wav" Link="Assets\Music\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\achievements\*.png" Link="Assets\Achievements\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\upgrades\*.png" Link="Assets\Upgrades\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\categories\ui\*.png" Link="Assets\Ui\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\categories\road\**\objects\obstacles\*.png" Link="Assets\Road\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
