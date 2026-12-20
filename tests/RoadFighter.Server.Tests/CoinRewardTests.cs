@@ -23,11 +23,11 @@ public class CoinRewardTests
         Assert.Equal((3 * RaceRules.CoinValue, 3, 10), (first.CoinsEarned, first.CoinsCollected, first.CoinsTotal));
         await recorder.GrantAchievementsAsync(unfinished, CancellationToken.None);
 
-        // доехала и собрала все: монеты + очки, и ачивка
+        // доехала и собрала все: только монеты (за очки ничего), и ачивка
         RaceStanding[] allCoins =
             [new(alice.UserId, "Alice", 1, 2000, Finished: true, RaceTimeMs: 40_000, new RaceDrivingStats(1, 1, 0, CoinsCollected: 10, CoinsTotal: 10))];
         var second = Assert.Single(await recorder.RecordAsync(1, Track.Suburbs, allCoins, CancellationToken.None));
-        Assert.Equal(10 * RaceRules.CoinValue + 2000 / 10, second.CoinsEarned);
+        Assert.Equal(10 * RaceRules.CoinValue, second.CoinsEarned);
         await recorder.GrantAchievementsAsync(allCoins, CancellationToken.None);
 
         await alice.SendAsync(new GetProfileMessage(alice.Token));
@@ -64,10 +64,9 @@ public class CoinRewardTests
             foreach (var entry in results)
             {
                 Assert.Equal(coinsOnTrack, entry.CoinsTotal);
-                // подобранные монеты — всегда; за очки и победу — только доехавшим
-                var forResult = entry.Finished ? entry.Score / 10 + (entry.Place == 1 ? 50 : 0) : 0;
+                // на счёт — только подобранное: монеты и приз за болид; за очки и победу — ничего
                 var bolide = entry.BolideCaught ? RaceRules.BolidePrizeCoins : 0;
-                Assert.Equal(entry.CoinsCollected * RaceRules.CoinValue + bolide + forResult, entry.CoinsEarned);
+                Assert.Equal(entry.CoinsCollected * RaceRules.CoinValue + bolide, entry.CoinsEarned);
             }
 
             await RaceHelpers.SettledProfileAsync(alice, 500 + results.Single(r => r.UserId == alice.UserId).CoinsEarned);

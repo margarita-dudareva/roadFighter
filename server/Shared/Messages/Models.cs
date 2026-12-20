@@ -276,7 +276,7 @@ public sealed record OnlinePlayerInfo(long UserId, string Login, bool IsFriend)
 }
 
 /// <param name="Finished">false — игрок не доехал до конца за отведённое время (DNF).</param>
-/// <param name="CoinsEarned">Всего монет на счёт за заезд: за очки, победу и подобранные на трассе.</param>
+/// <param name="CoinsEarned">Всего монет на счёт за заезд: подобранные на трассе (с вычетом штрафов) и приз за болид.</param>
 /// <param name="CoinsCollected">Монет довезено до финиша: подобранные на трассе минус штраф за прохожих, козлов и доски (с v13); из <paramref name="CoinsTotal"/>.</param>
 /// <param name="BolideCaught">Игрок поймал болид этого заезда.</param>
 public sealed record RaceResultEntry(long UserId, string Login, int Place, int Score, bool Finished, int CoinsEarned, int RaceTimeMs = 0,

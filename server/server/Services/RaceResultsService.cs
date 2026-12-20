@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using RoadFighter.Server.Data;
 using RoadFighter.Server.Games;
 using RoadFighter.Shared.Game;
@@ -10,8 +9,7 @@ namespace RoadFighter.Server.Services;
 internal sealed class RaceResultsService(
     ScoreRepository scores,
     InventoryRepository inventory,
-    AchievementService achievements,
-    IOptions<GameOptions> options) : IRaceResultsRecorder
+    AchievementService achievements) : IRaceResultsRecorder
 {
     public async Task<IReadOnlyList<RaceResultEntry>> RecordAsync(
         int roomId,
@@ -20,10 +18,9 @@ internal sealed class RaceResultsService(
         CancellationToken cancellationToken)
     {
         var players = standings.Count;
-        var botWon = standings.Any(s => s.Finished && !s.Cooperative && s.Place == 1 && IsBot(s.UserId));
         var results = standings
             .Select(s => new RaceResultEntry(s.UserId, s.Login, s.Place, s.Score, s.Finished,
-                CalculateCoins(s, players, botWon), s.RaceTimeMs, s.Driving.CoinsCollected, s.Driving.CoinsTotal, s.Driving.BolideCaught))
+                CalculateCoins(s), s.RaceTimeMs, s.Driving.CoinsCollected, s.Driving.CoinsTotal, s.Driving.BolideCaught))
             .ToList();
 
         // Бот участвует в местах, но его в БД нет — сохраняем только людей.
@@ -75,25 +72,11 @@ internal sealed class RaceResultsService(
     private static bool IsBot(long userId) => userId <= 0;
 
     /// <summary>
-    /// Монеты на счёт: подобранные на трассе — всегда (их игрок собрал сам), награда за очки и победу — только
-    /// доехавшим и только если не победил бот.
+    /// Монеты на счёт — только то, что игрок подобрал сам: монеты на трассе (за вычетом штрафов) и приз за болид.
+    /// За очки и победу монеты не начисляются, иначе их выходило слишком много. Боту — ничего (его нет в БД).
     /// </summary>
-    private int CalculateCoins(RaceStanding standing, int players, bool botWon)
-    {
-        if (IsBot(standing.UserId))
-        {
-            return 0;
-        }
-
-        // подобранные монеты и пойманный болид — призы самой езды, их получают всегда
-        var picked = standing.Driving.CoinsCollected * RaceRules.CoinValue
-            + (standing.Driving.BolideCaught ? RaceRules.BolidePrizeCoins : 0);
-        if (!standing.Finished || botWon)
-        {
-            return picked;
-        }
-
-        var winBonus = !standing.Cooperative && standing.Place == 1 && players > 1 ? options.Value.WinBonusCoins : 0;
-        return picked + (standing.Score / options.Value.ScorePerCoin) + winBonus;
-    }
+    private static int CalculateCoins(RaceStanding standing) =>
+        IsBot(standing.UserId) ? 0
+            : standing.Driving.CoinsCollected * RaceRules.CoinValue
+              + (standing.Driving.BolideCaught ? RaceRules.BolidePrizeCoins : 0);
 }

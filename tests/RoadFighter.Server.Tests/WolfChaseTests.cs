@@ -45,9 +45,8 @@ public class WolfChaseTests
             Assert.Equivalent(results[0], results[1], strict: true);
             Assert.All(results[0].Results, result => Assert.Equal(!caught, result.Finished));
             var own = Assert.Single(results[0].Results, result => result.UserId == player.UserId);
-            // за погоню — очки (если не поймали); пойманный по пути болид — отдельный приз в любом случае
-            var bolidePrize = own.BolideCaught ? RaceRules.BolidePrizeCoins : 0;
-            Assert.Equal((caught ? 0 : own.Score / 10) + bolidePrize, own.CoinsEarned);
+            // в погоне монет на дороге нет, а за очки монеты не дают — на счёт ничего
+            Assert.Equal(0, own.CoinsEarned);
         }
 
         await player.SendAsync(new GetProfileMessage(player.Token));

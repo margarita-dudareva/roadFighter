@@ -161,8 +161,10 @@ public class LobbyAndGamesTests
             }
             // Bob стоит на старте, пока едет Alice, и его может догнать болид — его приз считаем отдельно
             static int Bolide(RaceResultEntry r) => r.BolideCaught ? RaceRules.BolidePrizeCoins : 0;
-            Assert.Equal(results[0].Score / 10 + 50 + Bolide(results[0]), results[0].CoinsEarned);
-            Assert.Equal(results[1].Score / 10 + Bolide(results[1]), results[1].CoinsEarned);
+            // на счёт — только подобранные монеты и болид, за очки и победу монет нет
+            static int Picked(RaceResultEntry r) => r.CoinsCollected * RaceRules.CoinValue + Bolide(r);
+            Assert.Equal(Picked(results[0]), results[0].CoinsEarned);
+            Assert.Equal(Picked(results[1]), results[1].CoinsEarned);
 
             await alice.WaitForAsync<AchievementUnlockedMessage>(message => message.Achievement.Code == AchievementCodes.Score1000);
             var profile = await RaceHelpers.SettledProfileAsync(alice, 500 + results[0].CoinsEarned);

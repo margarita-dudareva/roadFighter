@@ -11,10 +11,12 @@ namespace RoadFighter.Server.Tests;
 public class BotAndTrackTopTests
 {
     [Theory]
-    [InlineData(true, 0)]
-    [InlineData(false, 300)]
-    public async Task RaceWithBot_OnlyAwardsCoinsWhenPlayerWins(bool botWon, int expectedCoins)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RaceResult_AwardsNoCoinsForScoreOrWin(bool botWon)
     {
+        // монет на трассе не подобрано — значит, и на счёт ничего: ни за очки, ни за победу
+        const int expectedCoins = 0;
         await using var server = await TestServer.StartAsync();
         using var player = await TestClient.ConnectAndRegisterAsync(server, "Alice");
         var human = new RaceStanding(player.UserId, "Alice", botWon ? 2 : 1, 2500, Finished: true, RaceTimeMs: 50_000, default);

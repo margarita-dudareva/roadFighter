@@ -29,18 +29,13 @@ public sealed class GameOptions
     /// <summary>Сколько ждать соперника в быстром поиске, прежде чем дать игроку бота. Infinite — не давать.</summary>
     public TimeSpan QuickMatchBotDelay { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>Сколько очков даёт одну монету.</summary>
-    public int ScorePerCoin { get; set; } = 10;
-
-    public int WinBonusCoins { get; set; } = 50;
-
     public int StarterCoins { get; set; } = 500;
 
     public void Validate()
     {
         if (TickInterval <= TimeSpan.Zero || CountdownDuration < TimeSpan.Zero || RaceTimeLimit <= TimeSpan.Zero
             || TrackPieces < 3 || BotSpeedFactor <= 0
-            || ScorePerCoin <= 0 || WinBonusCoins < 0 || StarterCoins < 0)
+            || StarterCoins < 0)
         {
             throw new InvalidOperationException($"Некорректные настройки секции {SectionName}.");
         }
