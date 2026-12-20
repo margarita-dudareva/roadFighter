@@ -17,7 +17,6 @@ public sealed class TrafficRenderer
     private readonly Bitmap? _mud;
     private readonly Bitmap _bolide;
     private readonly Dictionary<byte, Bitmap> _players = [];
-    private readonly bool _playerSpriteFacesUp;
     private readonly List<TrafficCar> _cars = [];
     private readonly List<MudPatch> _mudPatches = [];
 
@@ -44,7 +43,6 @@ public sealed class TrafficRenderer
             var mudTheme = appearance.MudTheme ?? config.Theme;
             _mud = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{mudTheme}/objects/{appearance.MudTexture}", mudSize);
         }
-        _playerSpriteFacesUp = appearance.PlayerSpriteFacesUp;
         _bolide = SpriteLoader.LoadCropped($"avares://RoadFighter.Client/Assets/Road/{config.Theme}/cars/bolide.png",
             new SpriteSize(RaceRules.BolideWidth, RaceRules.BolideHeight), rotate180: !appearance.BolideFacesUp);
     }
@@ -93,7 +91,7 @@ public sealed class TrafficRenderer
     {
         if (!_players.ContainsKey(number))
             _players.Add(number, SpriteLoader.LoadCropped(CarImages.GameUri(number), TrackConfig.CarHeight,
-                rotate180: !_playerSpriteFacesUp));
+                rotate180: !CarImages.GameSpriteFacesUp(number)));
     }
 
     /// <summary>Грязь половины экрана — под машинами.</summary>

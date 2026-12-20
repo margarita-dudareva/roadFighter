@@ -49,7 +49,6 @@ public sealed class TrackAppearance
     public ObstacleLauncherTexture? ObstacleLauncher { get; init; }
     public WarningSignTexture? LauncherWarning { get; init; }
     public bool CrossingSpriteFacesLeft { get; init; }
-    public bool PlayerSpriteFacesUp { get; init; }
     /// <summary>Болид трассы (cars/bolide.png) нарисован носом вверх. Если нет — при загрузке разворачиваем.</summary>
     public bool BolideFacesUp { get; init; } = true;
     /// <summary>Кадры езды волка (cars/…), меняются по кругу; пусто — трасса без погони.</summary>
