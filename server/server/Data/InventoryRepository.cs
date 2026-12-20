@@ -4,8 +4,15 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Server.Data;
 
+/// <summary>
+/// Чем закончилась покупка улучшения.
+/// </summary>
 internal enum UpgradePurchase { Bought, MaxLevel, NotEnoughCoins }
 
+/// <summary>
+/// Таблица inventory: монеты, скины, улучшения и пойманные болиды. Каждая покупка — одна транзакция, в которой
+/// строка игрока в users блокируется (<c>SELECT … FOR NO KEY UPDATE</c>): два одновременных запроса не потратят одни и те же монеты.
+/// </summary>
 internal sealed class InventoryRepository(NpgsqlDataSource dataSource)
 {
     /// <summary>Покупка и выбор скина происходят в одной транзакции. Уже купленный скин выбирается бесплатно.</summary>

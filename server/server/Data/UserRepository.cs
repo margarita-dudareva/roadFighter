@@ -8,6 +8,10 @@ internal sealed record UserRecord(long Id, byte[] LoginEncrypted, byte[] Passwor
 
 internal sealed record StarterItem(ItemType Type, string Code, int Quantity, bool Equipped);
 
+/// <summary>
+/// Таблица users: логин хранится зашифрованным (AES) и отдельно его хэшем для поиска, пароль — хэшем PBKDF2 с солью.
+/// Открытых логинов и паролей в БД нет.
+/// </summary>
 internal sealed class UserRepository(NpgsqlDataSource dataSource)
 {
     /// <summary>Создаёт пользователя вместе со стартовым инвентарём (в одной транзакции).</summary>

@@ -11,6 +11,9 @@ using RoadFighter.Server.Sessions;
 
 namespace RoadFighter.Server.Hosting;
 
+/// <summary>
+/// Регистрация всех частей сервера в контейнере зависимостей: настройки, БД, сеть, сессии, игры, обработчики сообщений.
+/// </summary>
 internal static class ServiceCollectionExtensions
 {
     /// <summary>

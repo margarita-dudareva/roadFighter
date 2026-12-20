@@ -12,6 +12,10 @@ internal sealed record TrackRecord(Track Track, long UserId, byte[] LoginEncrypt
 
 internal sealed record PlayerStats(int BestScore, int RacesPlayed, int Wins);
 
+/// <summary>
+/// Таблица scores: результат каждого заезда (очки, место, время, трасса). Отсюда берутся top-scores, топ-10 по трассам,
+/// статистика профиля и список пройденных трасс для замка «Сельской местности».
+/// </summary>
 internal sealed class ScoreRepository(NpgsqlDataSource dataSource)
 {
     /// <summary>Сохраняет результаты гонки и начисляет монеты — одной транзакцией.</summary>

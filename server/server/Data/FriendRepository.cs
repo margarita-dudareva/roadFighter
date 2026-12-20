@@ -6,6 +6,9 @@ internal sealed record FriendRecord(long UserId, byte[] LoginEncrypted);
 
 internal sealed record FriendRequestRecord(long FromUserId, byte[] LoginEncrypted);
 
+/// <summary>
+/// Таблицы friends и friend_requests: заявки в друзья и взаимная дружба (храним обе стороны пары).
+/// </summary>
 internal sealed class FriendRepository(NpgsqlDataSource dataSource)
 {
     /// <summary>Создаёт взаимную дружбу. false — уже друзья.</summary>

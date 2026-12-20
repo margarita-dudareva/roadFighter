@@ -27,8 +27,11 @@ internal sealed class GameSession : IAsyncDisposable
 
     private readonly Lock _sync = new();
     private readonly List<RoomPlayer> _players = [];
+    /// <summary>Зрители заезда: получают те же снапшоты и итоги, что игроки, но ввода от них сервер не принимает.</summary>
     private readonly HashSet<ClientSession> _spectators = [];
+    /// <summary>Кого хозяин позвал в приватную комнату — только они могут в неё войти.</summary>
     private readonly HashSet<long> _invited = [];
+    /// <summary>Можно ли смотреть заезд: открытые комнаты и комнаты быстрого поиска — да, приватная команда — нет.</summary>
     private readonly bool _allowSpectators;
     private readonly IRaceResultsRecorder _recorder;
     private readonly GameOptions _options;
@@ -94,6 +97,7 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
+    /// <summary>Строка для списка «заезды онлайн», если заезд сейчас идёт и его можно смотреть; иначе null.</summary>
     public LiveRaceInfo? GetLiveRace()
     {
         lock (_sync)
@@ -104,6 +108,11 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Подключает зрителя к идущему заезду. Зритель приходит посреди гонки, поэтому сразу получает
+    /// <c>RaceStarted</c> (трасса, seed, участники — по ним клиент строит тот же мир) и текущий снапшот.
+    /// Дальше рассылка в игровом цикле сама включает зрителей (<c>includeSpectators: true</c>).
+    /// </summary>
     public bool TryWatch(ClientSession spectator)
     {
         lock (_sync)
@@ -119,6 +128,7 @@ internal sealed class GameSession : IAsyncDisposable
         }
     }
 
+    /// <summary>Зритель ушёл — больше не шлём ему снапшоты этого заезда.</summary>
     public void StopWatching(ClientSession spectator)
     {
         lock (_sync)

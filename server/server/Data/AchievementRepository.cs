@@ -3,6 +3,9 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Server.Data;
 
+/// <summary>
+/// Таблица achievements: какие ачивки получил игрок и когда. Выдача идемпотентна — одну ачивку дважды не получить.
+/// </summary>
 internal sealed class AchievementRepository(NpgsqlDataSource dataSource)
 {
     /// <summary>Выдаёт достижение и награду одним запросом. <c>null</c> — оно уже было у игрока.</summary>
