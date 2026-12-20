@@ -51,7 +51,7 @@ UDP:  [type: uint16 BE][payload]                                    одна д�
 | Код | Сообщение | Направление | Поля | Ответ / когда |
 |-----|-----------|-------------|------|---------------|
 | `0x0020` | `Echo` | оба | `string text` | Сервер возвращает тот же текст (для тест-клиента) |
-| `0x0021` | `Chat` 🔒 | C → S | `token`, `string text` | Общий чат лобби (те же ограничения, что у `RoomChat`). Рассылка `ChatBroadcast` всем вошедшим. Ошибки: `InvalidChatMessage`, `ChatSpam` |
+| `0x0021` | `Chat` 🔒 | C → S | `token`, `string text` | Общий чат лобби (те же ограничения, что у `RoomChat`). Рассылка `ChatBroadcast` всем вошедшим. Ошибки: `InvalidChatMessage`, `ChatSpam`. С 1.0.4 игровой клиент его не показывает (только тест-клиент) |
 | `0x0022` | `ChatBroadcast` | S → C | `int64 senderId`, `string senderLogin`, `string text` | Сообщение общего чата |
 
 ## 0x003x — регистрация и вход
