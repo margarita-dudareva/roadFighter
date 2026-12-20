@@ -49,14 +49,43 @@ public sealed class TrafficRenderer
             new SpriteSize(RaceRules.BolideWidth, RaceRules.BolideHeight), rotate180: !appearance.BolideFacesUp);
     }
 
-    /// <summary>Болид этой машины, пока он едет по трассе (появляется сзади и обгоняет).</summary>
+    private static readonly IBrush BolideWarningBrush = new SolidColorBrush(Color.Parse("#F5B642"));
+    private static readonly IBrush BolideWarningShade = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
+
+    /// <summary>
+    /// Болид этой машины, пока он едет по трассе (появляется сзади и обгоняет). Пока он ещё под экраном —
+    /// у нижнего края его полосы мигает стрелка: «сзади болид, перестройся к нему».
+    /// </summary>
     public void DrawBolide(DrawingContext context, int offsetX, float distance, IRacerView racer, int laneX)
     {
         if (racer.Bolide != BolidePhase.Racing)
             return;
 
         var top = (int)Math.Floor(RaceRules.ScreenHeight + distance - racer.BolideY - RaceRules.BolideHeight);
-        var left = (int)Math.Round(offsetX + laneX - RaceRules.BolideWidth / 2f);
+        var center = offsetX + laneX;
+        if (top >= RaceRules.ScreenHeight - 2)
+        {
+            if (Environment.TickCount64 / 150 % 2 == 0)
+                return; // мигает
+            const int bottom = RaceRules.ScreenHeight - 4;
+            context.FillRectangle(BolideWarningShade, new Rect(center - 13, bottom - 22, 26, 24), 4);
+            var arrow = new StreamGeometry();
+            using (var g = arrow.Open())
+            {
+                g.BeginFigure(new Point(center, bottom - 20), true);
+                g.LineTo(new Point(center + 10, bottom - 8));
+                g.LineTo(new Point(center + 4, bottom - 8));
+                g.LineTo(new Point(center + 4, bottom));
+                g.LineTo(new Point(center - 4, bottom));
+                g.LineTo(new Point(center - 4, bottom - 8));
+                g.LineTo(new Point(center - 10, bottom - 8));
+                g.EndFigure(true);
+            }
+            context.DrawGeometry(BolideWarningBrush, null, arrow);
+            return;
+        }
+
+        var left = (int)Math.Round(center - RaceRules.BolideWidth / 2f);
         context.DrawImage(_bolide, new Rect(left, top, RaceRules.BolideWidth, RaceRules.BolideHeight));
     }
 

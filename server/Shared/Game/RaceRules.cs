@@ -67,6 +67,12 @@ public static class RaceRules
     public const int BolideWidth = 21;
     public const int BolideHeight = 40;
     public const float BolideSpeed = 470f;
+    /// <summary>
+    /// Насколько ниже нижнего края экрана выезжает болид. Он быстрее любой машины (даже прокачанной), поэтому
+    /// догоняет за 0,3–2 с; пока он под экраном, клиент мигает стрелкой в его полосе — успеваешь заметить и
+    /// перестроиться к нему (или от него).
+    /// </summary>
+    public const float BolideSpawnBehind = 120f;
     public const float BolideSpawnMinSeconds = 8f;
     public const float BolideSpawnMaxSeconds = 20f;
     /// <summary>Монет на счёт за пойманный болид.</summary>

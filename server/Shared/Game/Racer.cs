@@ -504,16 +504,16 @@ public sealed class Racer
     }
 
     /// <summary>
-    /// Болид появляется сзади, сразу под нижним краем экрана, когда время заезда машины доходит до
-    /// <see cref="RaceWorld.BolideSpawnTime"/>, и едет вверх быстрее любой машины. Коснулась его машина — приз;
-    /// болид обогнал и ушёл за верх экрана — больше не появится.
+    /// Болид появляется сзади, чуть ниже нижнего края экрана (<see cref="RaceRules.BolideSpawnBehind"/>), когда
+    /// время заезда машины доходит до <see cref="RaceWorld.BolideSpawnTime"/>, и едет вверх быстрее любой машины.
+    /// Коснулась его машина — приз; болид обогнал и ушёл за верх экрана — больше не появится.
     /// </summary>
     private void MoveBolide()
     {
         if (Bolide == BolidePhase.Waiting && RaceTime >= _world.BolideSpawnTime)
         {
             Bolide = BolidePhase.Racing;
-            _bolideY = Distance - RaceRules.BolideHeight;
+            _bolideY = Distance - RaceRules.BolideHeight - RaceRules.BolideSpawnBehind;
         }
 
         if (Bolide != BolidePhase.Racing)
