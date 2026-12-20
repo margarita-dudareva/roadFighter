@@ -21,11 +21,11 @@
 
 | Компьютер | Архив |
 |---|---|
-| Windows 10/11 (64-бит) | `RoadFighter-Windows-1.0.5.zip` |
-| Mac на Apple Silicon (M1, M2, M3, M4) | `RoadFighter-macOS-AppleSilicon-1.0.5.zip` |
-| Mac на Intel | `RoadFighter-macOS-Intel-1.0.5.zip` |
+| Windows 10/11 (64-бит) | `RoadFighter-Windows-1.0.7.zip` |
+| Mac на Apple Silicon (M1, M2, M3, M4) | `RoadFighter-macOS-AppleSilicon-1.0.7.zip` |
+| Mac на Intel | `RoadFighter-macOS-Intel-1.0.7.zip` |
 
-Цифры в конце — версия игры (у следующих исправлений будет `1.0.6`, `1.0.7`…). У всех игроков и у сервера версия должна быть одна;
+Цифры в конце — версия игры (у следующих исправлений будет `1.0.8`, `1.0.9`…). У всех игроков и у сервера версия должна быть одна;
 она записана в `VERSION.txt` внутри архива, а сервер пишет её при запуске.
 
 Какой у вас Mac: меню  → «Об этом Mac». «Чип Apple M…» — Apple Silicon, «Процессор Intel» — Intel.
