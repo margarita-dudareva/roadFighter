@@ -1,22 +1,14 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RoadFighter.Client.RoomChatPanel">
-  <!-- Чат в лобби: вкладка «Команда» (только игроки комнаты) и «Общий» (все вошедшие).
+  <!-- Чат команды в лобби: виден, только пока в комнате есть напарник.
        Enter — отправить, Esc — убрать фокус из строки ввода -->
   <Border Background="{DynamicResource MenuPanelBrush}" BorderBrush="{DynamicResource MenuPanelBorderBrush}"
           BorderThickness="1" CornerRadius="14" Padding="18,12">
     <Grid RowDefinitions="Auto,*,Auto">
-      <StackPanel Orientation="Horizontal" Spacing="10">
-        <Button x:Name="TeamTab" Content="Команда" FontSize="26" FontWeight="Bold" Foreground="White"
-                Cursor="Hand" Padding="14,4" CornerRadius="8" />
-        <Button x:Name="LobbyTab" Content="Общий" FontSize="26" FontWeight="Bold" Foreground="White"
-                Cursor="Hand" Padding="14,4" CornerRadius="8" />
-      </StackPanel>
+      <TextBlock Text="Чат команды" FontSize="26" FontWeight="Bold" Foreground="White" Margin="4,4" />
       <ScrollViewer x:Name="Scroll" Grid.Row="1" Margin="0,8" VerticalScrollBarVisibility="Auto">
-        <Panel>
-          <StackPanel x:Name="TeamLines" Spacing="4" />
-          <StackPanel x:Name="LobbyLines" Spacing="4" IsVisible="False" />
-        </Panel>
+        <StackPanel x:Name="Lines" Spacing="4" />
       </ScrollViewer>
       <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
         <TextBox x:Name="Input" FontSize="24" MaxLength="200" Watermark="Сообщение…" />

@@ -12,7 +12,6 @@ public sealed partial class LobbyWindow : Window
     private readonly ServerConnection _server = ServerConnection.FromEnvironment();
     private readonly LobbyPresenter _lobby;
     private readonly RoomChat _chat;
-    private readonly LobbyChat _lobbyChat;
     private readonly RacePresenter _race;
     private readonly bool _demo = Environment.GetEnvironmentVariable("RF_DEMO") == "1";
     private readonly string? _betaUser = BetaMode.TryGetUser();
@@ -45,8 +44,7 @@ public sealed partial class LobbyWindow : Window
             SkinShop.Open();
         };
         _chat = new RoomChat(_server);
-        _lobbyChat = new LobbyChat(_server);
-        ChatPanel.Attach(_chat, _lobbyChat);
+        ChatPanel.Attach(_chat);
         _race = new RacePresenter(_server, Game, _chat);
         Friends.WatchRaceRequested += _race.WatchRace;
         _race.WatchUnavailable += message =>
@@ -87,7 +85,6 @@ public sealed partial class LobbyWindow : Window
             _lobby.Stop();
             _race.Stop();
             _chat.Reset();
-            _lobbyChat.Reset();
             GameChatInput.IsVisible = false;
             ShowLogin($"Соединение потеряно: {reason}.");
         };
