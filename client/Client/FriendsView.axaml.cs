@@ -4,6 +4,9 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
 
+/// <summary>
+/// Экран «Друзья»: список друзей с онлайн-статусом, заявки, поиск игрока и список идущих заездов, которые можно посмотреть.
+/// </summary>
 public sealed partial class FriendsView : UserControl
 {
     private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(4) };

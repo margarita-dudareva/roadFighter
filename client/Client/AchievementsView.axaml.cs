@@ -9,6 +9,11 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
 
+/// <summary>
+/// Экран достижений и коллекции болидов. Ачивки выдаёт только сервер (по событиям заезда), клиент их лишь
+/// показывает: полученные — из профиля (<see cref="SetProfile"/>), новые — по сообщению <c>AchievementUnlocked</c>
+/// (<see cref="Unlock"/>). За каждую ачивку сервер начисляет монеты; сумма — в <see cref="AchievementCodes.RewardCoins"/>.
+/// </summary>
 public sealed partial class AchievementsView : UserControl
 {
     private static readonly IBrush FrameBrush = new SolidColorBrush(Color.Parse("#684875"));
@@ -62,6 +67,7 @@ public sealed partial class AchievementsView : UserControl
         BackButton.Focus();
     }
 
+    /// <summary>Новый профиль с сервера: какие ачивки уже есть и какие болиды пойманы.</summary>
     public void SetProfile(ProfileMessage? profile)
     {
         _profileLoaded = profile is not null;
@@ -72,6 +78,7 @@ public sealed partial class AchievementsView : UserControl
         UpdateCards();
     }
 
+    /// <summary>Сервер сообщил о новой ачивке — карточка сразу становится полученной.</summary>
     public void Unlock(AchievementInfo achievement)
     {
         if (_earned.Add(achievement.Code))

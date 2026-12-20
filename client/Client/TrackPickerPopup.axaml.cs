@@ -10,6 +10,10 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
 
+/// <summary>
+/// Окно выбора трассы с картинками-превью. «Сельская местность» закрыта замком, пока игрок не доедет до финиша
+/// на 5 других трассах; замок здесь только подсказка — выбрать закрытую трассу не даст сервер.
+/// </summary>
 public sealed partial class TrackPickerPopup : UserControl
 {
     private static readonly IBrush PlaceholderBrush = new SolidColorBrush(Color.Parse("#D5D5D5"));

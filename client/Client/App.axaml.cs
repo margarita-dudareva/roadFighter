@@ -4,6 +4,9 @@ using Avalonia.Markup.Xaml;
 
 namespace RoadFighter.Client;
 
+/// <summary>
+/// Приложение Avalonia: при запуске открывает главное окно <see cref="LobbyWindow"/> — в нём сначала вход, потом лобби.
+/// </summary>
 public sealed class App : Application
 {
     public override void Initialize() => AvaloniaXamlLoader.Load(this);

@@ -5,7 +5,10 @@ using RoadFighter.Shared.Game;
 
 namespace RoadFighter.Client.Game;
 
-/// <summary>Рисует препятствия из <see cref="RaceWorld.Obstacles"/> и декор у начала их движения.</summary>
+/// <summary>
+/// Рисует препятствия из <see cref="RaceWorld.Obstacles"/> и декор у начала их движения (серфер у обочины,
+/// край обвала, знак «камнепад»). Где препятствие и задело ли оно машину, считает логика в Shared — здесь только картинка.
+/// </summary>
 internal sealed class ObstacleRenderer
 {
     private readonly Bitmap[] _bitmaps;
@@ -69,6 +72,7 @@ internal sealed class ObstacleRenderer
         }
     }
 
+    /// <summary>Препятствия общей дороги погони: стога, куры, лужи и тракторы на курсе <see cref="WolfChaseCourse"/>.</summary>
     public void DrawChase(DrawingContext context, int offsetX, float cameraDistance, WolfChaseCourse course, float frontDistance)
     {
         var last = course.LastIndex(cameraDistance + TrackConfig.ScreenHeight + 40);

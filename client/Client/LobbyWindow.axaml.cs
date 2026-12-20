@@ -7,6 +7,10 @@ using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Client;
 
+/// <summary>
+/// Главное окно после входа: лобби (машина, команда, выбор трассы, «Играть»), магазин, ачивки, друзья и игровое поле.
+/// Окно только связывает экраны между собой; сетевую логику лобби ведёт <see cref="LobbyPresenter"/>, заезда — <see cref="RacePresenter"/>.
+/// </summary>
 public sealed partial class LobbyWindow : Window
 {
     private readonly ServerConnection _server = ServerConnection.FromEnvironment();

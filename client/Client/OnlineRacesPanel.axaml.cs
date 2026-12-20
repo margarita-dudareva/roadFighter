@@ -7,6 +7,11 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
 
+/// <summary>
+/// Список «Заезды онлайн» на экране друзей — вход в зрительский режим. Лобби периодически запрашивает у сервера
+/// <c>GetLiveRaces</c> и передаёт ответ сюда; кнопка «Смотреть» поднимает <see cref="WatchRequested"/>,
+/// а <see cref="RacePresenter.WatchRace"/> шлёт серверу <c>WatchRace</c>.
+/// </summary>
 public sealed partial class OnlineRacesPanel : UserControl
 {
     private static readonly IBrush PanelBrush = new SolidColorBrush(Color.Parse("#ED201428"));
@@ -16,8 +21,10 @@ public sealed partial class OnlineRacesPanel : UserControl
 
     public OnlineRacesPanel() => InitializeComponent();
 
+    /// <summary>Игрок нажал «Смотреть»: номер комнаты, чей заезд показать.</summary>
     public event Action<int>? WatchRequested;
 
+    /// <summary>Обновляет список. Если ничего не поменялось, строки не пересоздаются — иначе список мигал бы при каждом опросе.</summary>
     public void SetRaces(IReadOnlyList<LiveRaceInfo> races)
     {
         if (_races.Count == races.Count && _races.Zip(races).All(pair =>
@@ -32,6 +39,7 @@ public sealed partial class OnlineRacesPanel : UserControl
             Rows.Children.Add(CreateRow(race));
     }
 
+    /// <summary>Строка списка: название трассы, логины участников и кнопка «Смотреть».</summary>
     private Border CreateRow(LiveRaceInfo race)
     {
         var logins = string.Join(" · ", race.Logins);

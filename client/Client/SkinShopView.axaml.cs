@@ -11,6 +11,12 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client;
 
+/// <summary>
+/// Магазин: скины машины и улучшения (скорость, разгон, управляемость). Экран только просит — кнопка поднимает
+/// <see cref="SkinRequested"/> или <see cref="UpgradeRequested"/>, лобби шлёт запрос серверу. Хватает ли монет
+/// и какой уровень следующий, решает сервер; ответ приходит в <see cref="FinishSelection"/> или <see cref="FinishUpgrade"/>,
+/// а новый баланс — в <see cref="SetProfile"/>. Пока ждём ответ, кнопка заблокирована, чтобы не купить дважды.
+/// </summary>
 public sealed partial class SkinShopView : UserControl
 {
     private static readonly IBrush FrameBrush = new SolidColorBrush(Color.Parse("#4B2864"));
@@ -20,6 +26,7 @@ public sealed partial class SkinShopView : UserControl
     private readonly Dictionary<byte, Button> _buttons = [];
     private readonly Dictionary<UpgradeKind, (Button Buy, TextBlock Level, TextBlock Price)> _upgrades = [];
     private ProfileMessage? _profile;
+    // запрос отправлен, ответа ещё нет
     private byte? _pendingSkin;
     private UpgradeKind? _pendingUpgrade;
 
@@ -65,6 +72,7 @@ public sealed partial class SkinShopView : UserControl
         UpdateButtons();
     }
 
+    /// <summary>Ответ сервера на выбор или покупку скина: текст результата под карточками.</summary>
     public void FinishSelection(SkinSelectionResultMessage result)
     {
         if (_pendingSkin != result.SkinNumber)
@@ -76,6 +84,7 @@ public sealed partial class SkinShopView : UserControl
         UpdateButtons();
     }
 
+    /// <summary>Ответ сервера на покупку улучшения: новый уровень или причина отказа.</summary>
     public void FinishUpgrade(UpgradeResultMessage result)
     {
         if (_pendingUpgrade != result.Kind)
