@@ -25,9 +25,6 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 
 Publish-Project (Join-Path $root 'client\Client\Client.csproj') (Join-Path $out 'Client')
 Publish-Project (Join-Path $root 'server\server\server.csproj') (Join-Path $out 'Server')
-# ярлыки с режимом сети заезда — для демонстрации TCP и UDP по отдельности
-Set-Content -Path (Join-Path $out 'Client\Start game (TCP only).bat') -Value '@start "" "%~dp0RoadFighter.Client.exe" --tcp' -Encoding ASCII
-Set-Content -Path (Join-Path $out 'Client\Start game (UDP only).bat') -Value '@start "" "%~dp0RoadFighter.Client.exe" --udp' -Encoding ASCII
 Copy-Item (Join-Path $root 'RUNNING.md') (Join-Path $out 'RUNNING.md')
 Set-Content -Path (Join-Path $out 'VERSION.txt') -Value "RoadFighter $version (протокол v$protocol)" -Encoding UTF8
 

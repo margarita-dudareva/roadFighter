@@ -144,7 +144,6 @@ public sealed partial class GameView
 
         DrawBanner(context);
         DrawMutedBadge(context, TrackConfig.ScreenWidth);
-        DrawNetworkBadge(context);
         if (_phase == Phase.Watching)
             DrawWatchingBadge(context, TrackConfig.ScreenWidth, TrackConfig.ScreenHeight);
         else if (_opponentLeft && _phase != Phase.Results)

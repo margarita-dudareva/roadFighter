@@ -37,16 +37,9 @@ for rid in "${rids[@]}"; do
     if [[ "$rid" == osx-* ]]; then
         # Двойной клик по .command открывает Терминал и запускает программу из её папки.
         printf '#!/bin/bash\ncd "$(dirname "$0")" && exec ./RoadFighter.Client\n' > "$out/Client/Start game.command"
-        # те же запуски с режимом сети заезда — для демонстрации TCP и UDP по отдельности
-        printf '#!/bin/bash\ncd "$(dirname "$0")" && exec ./RoadFighter.Client --tcp\n' > "$out/Client/Start game (TCP only).command"
-        printf '#!/bin/bash\ncd "$(dirname "$0")" && exec ./RoadFighter.Client --udp\n' > "$out/Client/Start game (UDP only).command"
         printf '#!/bin/bash\ncd "$(dirname "$0")" && exec ./RoadFighter.Server\n' > "$out/Server/Start server.command"
-        chmod +x "$out/Client/"*.command "$out/Server/Start server.command" \
+        chmod +x "$out/Client/Start game.command" "$out/Server/Start server.command" \
             "$out/Client/RoadFighter.Client" "$out/Server/RoadFighter.Server"
-    else
-        # Windows: ярлыки с режимом сети заезда — для демонстрации TCP и UDP по отдельности
-        printf '@start "" "%%~dp0RoadFighter.Client.exe" --tcp\r\n' > "$out/Client/Start game (TCP only).bat"
-        printf '@start "" "%%~dp0RoadFighter.Client.exe" --udp\r\n' > "$out/Client/Start game (UDP only).bat"
     fi
 
     cp "$root/RUNNING.md" "$out/RUNNING.md"
