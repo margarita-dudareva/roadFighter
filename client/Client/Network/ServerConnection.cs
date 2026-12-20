@@ -6,6 +6,19 @@ using RoadFighter.Shared.Protocol;
 
 namespace RoadFighter.Client.Network;
 
+/// <summary>
+/// Как идут частые данные заезда (ввод и снапшоты). Вход, лобби, чат, магазин и итоги всегда идут по TCP.
+/// </summary>
+public enum NetworkMode
+{
+    /// <summary>По умолчанию: ввод и снапшоты по UDP, а если UDP не прошёл или замолчал — сами переходят на TCP.</summary>
+    Mixed,
+    /// <summary><c>--tcp</c> (или RF_NO_UDP=1): UDP не открывается, всё идёт по TCP.</summary>
+    TcpOnly,
+    /// <summary><c>--udp</c>: ввод и снапшоты только по UDP, без запасного TCP — без UDP заезд не поедет.</summary>
+    UdpOnly,
+}
+
 /// <summary>Результат входа: либо сессия, либо текст ошибки для показа игроку.</summary>
 public sealed record AuthResult(AuthSuccessMessage? Session, string? Error, ErrorCode? Code = null);
 
@@ -72,6 +85,27 @@ public sealed class ServerConnection : IDisposable
         }
     }
 
+    /// <summary>Режим сети из аргументов запуска: <c>--tcp</c>, <c>--udp</c> или смешанный по умолчанию.</summary>
+    public NetworkMode Mode { get; } = ReadNetworkMode();
+
+    private static NetworkMode ReadNetworkMode()
+    {
+        var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
+        if (args.Contains("--tcp") || Environment.GetEnvironmentVariable("RF_NO_UDP") == "1")
+            return NetworkMode.TcpOnly;
+        return args.Contains("--udp") ? NetworkMode.UdpOnly : NetworkMode.Mixed;
+    }
+
+    /// <summary>Надпись для игрового поля: каким протоколом сейчас идут ввод и снапшоты.</summary>
+    public string NetworkLabel => (Mode, UsesUdp) switch
+    {
+        (NetworkMode.TcpOnly, _) => "Сеть: только TCP",
+        (NetworkMode.UdpOnly, true) => "Сеть: только UDP",
+        (NetworkMode.UdpOnly, false) => "Сеть: UDP нет связи",
+        (_, true) => "Сеть: TCP + UDP",
+        _ => "Сеть: TCP (UDP не прошёл)",
+    };
+
     public bool IsConnected => _connection is { IsClosed: false };
 
     /// <summary>Вошедший пользователь, пока соединение живо.</summary>
@@ -122,12 +156,15 @@ public sealed class ServerConnection : IDisposable
         }
     }
 
-    /// <summary>Частые сообщения заезда (ввод): по UDP, если он работает, иначе по TCP. Потерю связи покажет <see cref="Disconnected"/>.</summary>
+    /// <summary>
+    /// Частые сообщения заезда (ввод): по UDP, если он работает, иначе по TCP. Потерю связи покажет <see cref="Disconnected"/>.
+    /// В режиме <c>--udp</c> запасного TCP нет: без UDP ввод не уходит — так видно, что заезд держится только на UDP.
+    /// </summary>
     public void PostRealtime(IMessage message)
     {
         if (_udp is { IsActive: true } udp && IsConnected)
             udp.Send(message);
-        else
+        else if (Mode != NetworkMode.UdpOnly)
             Post(message);
     }
 
@@ -254,6 +291,8 @@ public sealed class ServerConnection : IDisposable
                     case AuthSuccessMessage or ErrorMessage when _pendingAuth is { } pending:
                         pending.TrySetResult(received);
                         break;
+                    case RaceSnapshotMessage when Mode == NetworkMode.UdpOnly:
+                        break; // --udp: снапшоты принимаем только по UDP, запасной TCP-путь сервера не используем
                     case var message:
                         Dispatcher.UIThread.Post(() => MessageReceived?.Invoke(message));
                         break;
@@ -286,12 +325,12 @@ public sealed class ServerConnection : IDisposable
         }
     }
 
-    /// <summary>UDP — дополнение к TCP: не открылся (или выключен RF_NO_UDP=1) — игра просто идёт по TCP.</summary>
+    /// <summary>UDP — дополнение к TCP: не открылся (или запуск с <c>--tcp</c>) — игра просто идёт по TCP.</summary>
     private async Task OpenUdpAsync(string token)
     {
         _udp?.Dispose();
         _udp = null;
-        if (Environment.GetEnvironmentVariable("RF_NO_UDP") == "1")
+        if (Mode == NetworkMode.TcpOnly)
             return;
 
         var lifetime = _lifetime;

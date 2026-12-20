@@ -129,6 +129,9 @@ public sealed partial class GameView : Control
     /// <summary>Игрок закрывает поле: после итогов (Enter/Esc) или в офлайн-режиме (Esc).</summary>
     public event Action? CloseRequested;
 
+    /// <summary>Каким протоколом идут ввод и снапшоты («Сеть: TCP + UDP» и т. п.) — показывается в сетевом заезде.</summary>
+    public Func<string>? NetworkStatus { get; set; }
+
     /// <summary>Идёт отсчёт или заезд — уйти с поля нельзя.</summary>
     public bool IsRaceInProgress => _phase is Phase.Countdown or Phase.Racing;
     public bool IsWolfChase => _config?.Layout.HasWolfChase == true;

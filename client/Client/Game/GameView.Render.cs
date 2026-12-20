@@ -55,6 +55,7 @@ public sealed partial class GameView
 
             DrawBanner(context, screenWidth);
             DrawMutedBadge(context, screenWidth);
+            DrawNetworkBadge(context);
             DrawChat(context);
             if (_phase == Phase.Results)
                 DrawResults(context);
@@ -91,6 +92,7 @@ public sealed partial class GameView
             DrawWatchingBadge(context, width, height);
         }
         DrawMutedBadge(context, width);
+        DrawNetworkBadge(context);
     }
 
     /// <summary>Рисует дорогу, препятствия, машины и данные заезда.</summary>
@@ -233,6 +235,21 @@ public sealed partial class GameView
         context.DrawImage(keys, new Rect(center - icon / 2, top + 2, icon, icon));
         DrawText(context, gear, center, top + 40, 9, Brushes.White, centered: true);
         DrawText(context, "M — звук · N — музыка", center, top + 54, 9, Brushes.LightGray, centered: true);
+    }
+
+    /// <summary>
+    /// Под панелью своей машины — каким протоколом сейчас идут ввод и снапшоты (режим задаётся флагами
+    /// <c>--tcp</c> / <c>--udp</c>). В офлайн-тренировке сети нет — надписи тоже.
+    /// </summary>
+    private void DrawNetworkBadge(DrawingContext context)
+    {
+        if (_phase is not (Phase.Countdown or Phase.Racing or Phase.Watching) || NetworkStatus is not { } status)
+            return;
+
+        var text = Format(status(), 8, Brushes.White);
+        var box = new Rect(6, 96, text.Width + 8, text.Height + 2);
+        context.FillRectangle(ShadeBrush, box, 3);
+        context.DrawText(text, new Point(box.X + 4, box.Y + 1));
     }
 
     private static void DrawMutedBadge(DrawingContext context, double width)

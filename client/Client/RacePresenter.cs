@@ -29,6 +29,7 @@ public sealed class RacePresenter
         // клиент сообщает только ввод; где машина, финиш и время — решает сервер
         _game.InputsReady += (firstSeq, inputs) => _server.PostRealtime(new PlayerInputMessage(_server.Token, firstSeq, inputs));
         _game.CloseRequested += Close;
+        _game.NetworkStatus = () => _server.NetworkLabel;
         chat.MessageAdded += message => _game.AddChatLine($"{message.SenderLogin}: {message.Text}");
         chat.NoticeShown += text => _game.AddChatLine(text);
     }
