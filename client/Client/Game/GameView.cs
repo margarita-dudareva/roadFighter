@@ -567,6 +567,10 @@ public sealed class GameView : Control
 
             if (_opponentLeft && _phase != Phase.Results)
                 DrawText(context, "Соперник вышел", TrackConfig.HalfWidth * 1.5, 150, 16, Brushes.White, centered: true);
+            else if (_phase == Phase.Racing && _opponent is { } rival && _me is { } mine
+                     && rival.Flags.HasFlag(RacerFlags.Finished) && !mine.Flags.HasFlag(RacerFlags.Finished))
+                DrawText(context, $"{_opponentName} уже на финише — доезжайте", TrackConfig.HalfWidth / 2.0, 104, 11,
+                    Brushes.Gold, centered: true);
 
             DrawBanner(context, screenWidth);
             DrawMutedBadge(context, screenWidth);
