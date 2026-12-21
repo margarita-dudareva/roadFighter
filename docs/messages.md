@@ -167,8 +167,25 @@ UDP:  [type: uint16 BE][payload]                                    одна д�
 | `RaceParticipantInfo` | `int64 userId`, `string login`, `bool isBot`, `float maxSpeed`, `float acceleration`, `float steerSpeed`, `byte skinNumber` |
 | `RaceResultEntry` | `int64 userId`, `string login`, `int32 place`, `int32 score`, `bool finished`, `int32 coinsEarned`, `int32 raceTimeMs`, `uint16 coinsCollected` (довезённые, с v13), `uint16 coinsTotal`, `bool bolideCaught` |
 | `LiveRaceInfo` | `int32 roomId`, `Track track`, `list<string> logins` |
-| `RacerSnapshotEntry` | `int64 userId`, `int32 lastInputSeq`, `RacerState` (побайтно — в [protocol12.md](protocol12.md)) |
+| `RacerSnapshotEntry` | `int64 userId`, `int32 lastInputSeq`, `RacerState` (побайтно — ниже) |
 | `WolfChaseState` | `float x`, `float distance`, `float frontDistance`, `int32 hits`, `bool caught` |
+
+### `RacerState` побайтно
+
+Полное состояние одной машины в снапшоте. Порядок полей на проводе:
+
+```
+float   distance, speed, carX, velX, raceTime,
+        spinTime, skidTime, blinkTime, slowdownRemaining
+byte    skidDir                 // со знаком: -1 влево, 0 нет, 1 вправо
+int32   lastMudId
+uint16  hits, skids
+bool    finished
+byte    n, затем n раз: float obstacleX, bool obstacleHit
+uint16  coinCount, затем ceil(coinCount / 8) байт: бит i байта k = монета k*8+i взята
+byte    bolidePhase             // 0 ждёт, 1 едет, 2 уехал, 3 пойман
+float   bolideY
+```
 
 ## Коды ошибок (`Error.code`)
 
