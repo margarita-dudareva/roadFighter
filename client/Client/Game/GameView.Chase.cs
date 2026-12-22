@@ -148,7 +148,6 @@ public sealed partial class GameView
             DrawWatchingBadge(context, TrackConfig.ScreenWidth, TrackConfig.ScreenHeight);
         else if (_opponentLeft && _phase != Phase.Results)
             DrawText(context, "Напарник вышел", 30, 85, 11, Brushes.White);
-        DrawChat(context);
         if (_phase == Phase.Results)
             DrawResults(context, title: _chaseState?.Caught == true ? "Волк догнал машину" : "Волк остановлен",
                 exitHint: _myUserId == 0 ? "Enter — к списку игр" : "Enter — в лобби");

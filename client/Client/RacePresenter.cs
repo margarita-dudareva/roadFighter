@@ -7,7 +7,7 @@ namespace RoadFighter.Client;
 
 /// <summary>
 /// Связывает игровое поле с сервером: показывает отсчёт и старт заезда (с seed от сервера), отправляет ввод игрока,
-/// передаёт полю снапшоты сервера, показывает итоги, режим наблюдателя и чат комнаты поверх игры.
+/// передаёт полю снапшоты сервера, показывает итоги и режим наблюдателя.
 /// </summary>
 public sealed class RacePresenter
 {
@@ -20,7 +20,7 @@ public sealed class RacePresenter
     private int _watchRoomId;
     private int _lastSnapshotTick = -1;
 
-    public RacePresenter(ServerConnection server, GameView game, RoomChat chat)
+    public RacePresenter(ServerConnection server, GameView game)
     {
         _server = server;
         _game = game;
@@ -29,8 +29,6 @@ public sealed class RacePresenter
         // клиент сообщает только ввод; где машина, финиш и время — решает сервер
         _game.InputsReady += (firstSeq, inputs) => _server.PostRealtime(new PlayerInputMessage(_server.Token, firstSeq, inputs));
         _game.CloseRequested += Close;
-        chat.MessageAdded += message => _game.AddChatLine($"{message.SenderLogin}: {message.Text}");
-        chat.NoticeShown += text => _game.AddChatLine(text);
     }
 
     /// <summary>Игровое поле закрыто (после итогов) — лобби стоит обновить: рекорды могли измениться.</summary>

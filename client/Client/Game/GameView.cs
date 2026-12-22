@@ -13,7 +13,7 @@ namespace RoadFighter.Client.Game;
 /// <summary>
 /// Игровое поле: холст 640×360, растянутый на всё окно (с сохранением пропорций 16:9) без сглаживания,
 /// чёрные полосы только если окно не 16:9. Слева — своя машина, справа — соперник или бот.
-/// Управление: стрелки или WASD, Пробел — передача, Enter — написать в чат комнаты, M — звук, N — музыка.
+/// Управление: стрелки или WASD, Пробел — передача, M — звук, N — музыка.
 /// <para>
 /// Сетевой заезд: <see cref="ShowCountdown"/> → <see cref="StartRace"/> → снапшоты (<see cref="ApplySnapshot"/>) →
 /// <see cref="ShowResults"/>. Сервер — источник истины: клиент только шлёт ввод (<see cref="InputsReady"/>) и, чтобы
@@ -32,13 +32,10 @@ public sealed partial class GameView : Control
     private const int MaxTicksAhead = 15;
     /// <summary>Сколько секунд после старта висит надпись «СТАРТ!».</summary>
     private const double GoBannerSeconds = 1;
-    private const int ChatLinesShown = 5;
-    private const double ChatLineSeconds = 12;
     // На спидометре базовые 360 пикселей в секунду соответствуют 240 км/ч.
     private const float KilometersPerHourPerPixelPerSecond = 2f / 3f;
 
     private static readonly IBrush ShadeBrush = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0));
-    private static readonly IBrush ChatBrush = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
     private static readonly IBrush ProgressTrackBrush = new SolidColorBrush(Color.FromArgb(76, 255, 255, 255));
     private static readonly IBrush ChaseSidebarBrush = new SolidColorBrush(Color.Parse("#201828"));
     private static readonly IBrush RamWarningBrush = new SolidColorBrush(Color.Parse("#E03A2E"));
@@ -47,7 +44,6 @@ public sealed partial class GameView : Control
     private static readonly IBrush MyResultBrush = new SolidColorBrush(Color.Parse("#B4E6A7"));
     private static readonly IPen ResultsBorderPen = new Pen(new SolidColorBrush(Color.Parse("#F5B642")), 1);
     private const double ResultsAppearSeconds = 0.3;
-    private const double ChatFadeSeconds = 1.5;
     /// <summary>Сколько секунд после старта видна подсказка по управлению (последнюю секунду гаснет).</summary>
     private const double ControlsHintSeconds = 4;
 
@@ -56,7 +52,6 @@ public sealed partial class GameView : Control
     private bool _lowGear;
     private bool _secondLowGear;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly List<(string Text, double Time)> _chat = [];
     private readonly Lazy<CoinRenderer> _coinRenderer = new(() => new CoinRenderer());
     private readonly Lazy<EffectsRenderer> _effects;
     private readonly Lazy<(Bitmap Wasd, Bitmap Arrows)> _keyIcons = new(() => (
@@ -122,9 +117,6 @@ public sealed partial class GameView : Control
 
     /// <summary>Пора отправить ввод на сервер (каждый тик заезда): номер первого ввода и сами вводы.</summary>
     public event Action<int, byte[]>? InputsReady;
-
-    /// <summary>Нажат Enter во время заезда — открыть строку ввода чата.</summary>
-    public event Action? ChatInputRequested;
 
     /// <summary>Игрок закрывает поле: после итогов (Enter/Esc) или в офлайн-режиме (Esc).</summary>
     public event Action? CloseRequested;
@@ -218,7 +210,6 @@ public sealed partial class GameView : Control
         _me = null;
         _opponent = null;
         _offlineSecond = null;
-        _chat.Clear();
         SetupRemoteRacers(started.Participants);
         _phase = Phase.Watching;
         Begin();
@@ -309,16 +300,6 @@ public sealed partial class GameView : Control
         _results = [];
         _observedRacers = [];
         _offlineChase = null;
-        _chat.Clear();
-    }
-
-    /// <summary>Строка чата комнаты поверх поля (последние несколько строк, старые исчезают сами).</summary>
-    public void AddChatLine(string text)
-    {
-        _chat.Add((text, Now));
-        if (_chat.Count > ChatLinesShown)
-            _chat.RemoveAt(0);
-        InvalidateVisual();
     }
 
     private void NewRace(TrackConfig config, CarStats? myStats = null,
@@ -517,10 +498,6 @@ public sealed partial class GameView : Control
             case Key.N:
                 SoundSystem.Instance.MusicEnabled = !SoundSystem.Instance.MusicEnabled;
                 InvalidateVisual();
-                break;
-            case Key.Enter when IsRaceInProgress:
-                _pressed.Clear();
-                ChatInputRequested?.Invoke();
                 break;
             default:
                 _pressed.Add(e.Key);

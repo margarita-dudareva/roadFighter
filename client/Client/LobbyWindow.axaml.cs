@@ -49,7 +49,7 @@ public sealed partial class LobbyWindow : Window
         };
         _chat = new RoomChat(_server);
         ChatPanel.Attach(_chat);
-        _race = new RacePresenter(_server, Game, _chat);
+        _race = new RacePresenter(_server, Game);
         Friends.WatchRaceRequested += _race.WatchRace;
         _race.WatchUnavailable += message =>
         {
@@ -59,7 +59,6 @@ public sealed partial class LobbyWindow : Window
         };
         _race.Closed += () =>
         {
-            GameChatInput.IsVisible = false;
             if (_server.IsConnected)
             {
                 _lobby.RefreshLobby(); // после заезда могли измениться баланс и рекорды
@@ -67,8 +66,6 @@ public sealed partial class LobbyWindow : Window
                     _lobby.RefreshOnlineLists();
             }
         };
-        Game.ChatInputRequested += OpenGameChat;
-        GameChatInput.KeyDown += OnGameChatKeyDown;
 
         Login.Attach(_server);
         Register.Attach(_server);
@@ -89,7 +86,6 @@ public sealed partial class LobbyWindow : Window
             _lobby.Stop();
             _race.Stop();
             _chat.Reset();
-            GameChatInput.IsVisible = false;
             ShowLogin($"Соединение потеряно: {reason}.");
         };
 
@@ -240,26 +236,6 @@ public sealed partial class LobbyWindow : Window
             TeammateCar.Source ??= CarImages.Lobby();
             TeammateName.Text = teammate.Login;
         }
-    }
-
-    /// <summary>Enter во время заезда: строка ввода чата поверх игры (машина в это время едет без газа).</summary>
-    private void OpenGameChat()
-    {
-        GameChatInput.Text = string.Empty;
-        GameChatInput.IsVisible = true;
-        GameChatInput.Focus();
-    }
-
-    private void OnGameChatKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key is not (Key.Enter or Key.Escape))
-            return;
-
-        if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(GameChatInput.Text))
-            _chat.Send(GameChatInput.Text);
-        GameChatInput.IsVisible = false;
-        Game.Focus();
-        e.Handled = true;
     }
 
     private void ShowLobby()

@@ -14,7 +14,7 @@
         <Image Source="avares://RoadFighter.Client/Assets/Ui/keys_arrows.png" Width="130" Height="130" />
       </StackPanel>
       <TextBlock Text="руль, газ и тормоз" FontSize="24" Foreground="White" HorizontalAlignment="Center" />
-      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="40,6,0,0">
+      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" Margin="40,6,0,0">
         <Grid.Styles>
           <Style Selector="TextBlock">
             <Setter Property="FontSize" Value="24" />
@@ -25,12 +25,10 @@
         <TextBlock Text="Пробел" FontWeight="Bold" Foreground="#F5B642" />
         <TextBlock Grid.Column="1" Margin="24,4,0,4" TextWrapping="Wrap"
                    Text="передача: 1 — быстрый разгон до половины скорости, 2 — полная скорость" />
-        <TextBlock Grid.Row="1" Text="Enter" FontWeight="Bold" Foreground="#F5B642" />
-        <TextBlock Grid.Row="1" Grid.Column="1" Margin="24,4,0,4" Text="чат команды во время заезда" />
-        <TextBlock Grid.Row="2" Text="M  ·  N" FontWeight="Bold" Foreground="#F5B642" />
-        <TextBlock Grid.Row="2" Grid.Column="1" Margin="24,4,0,4" Text="звук  ·  музыка" />
-        <TextBlock Grid.Row="3" Text="Esc" FontWeight="Bold" Foreground="#F5B642" />
-        <TextBlock Grid.Row="3" Grid.Column="1" Margin="24,4,0,4" Text="выйти после заезда" />
+        <TextBlock Grid.Row="1" Text="M  ·  N" FontWeight="Bold" Foreground="#F5B642" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Margin="24,4,0,4" Text="звук  ·  музыка" />
+        <TextBlock Grid.Row="2" Text="Esc" FontWeight="Bold" Foreground="#F5B642" />
+        <TextBlock Grid.Row="2" Grid.Column="1" Margin="24,4,0,4" Text="выйти после заезда" />
       </Grid>
     </StackPanel>
   </Border>

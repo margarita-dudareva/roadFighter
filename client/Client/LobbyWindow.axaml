@@ -169,9 +169,5 @@
   </Viewbox>
   <!-- Игровое поле — вне Viewbox, чтобы масштаб был целым и без сглаживания -->
   <game:GameView x:Name="Game" Classes="screen" IsVisible="False" />
-  <!-- Строка ввода чата во время заезда (Enter на игровом поле): Enter — отправить, Esc — отмена -->
-  <TextBox x:Name="GameChatInput" IsVisible="False" Width="640" FontSize="24" MaxLength="200"
-           HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,16"
-           Watermark="Сообщение команде: Enter — отправить, Esc — отмена" />
   </Grid>
 </Window>

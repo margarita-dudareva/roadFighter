@@ -8,7 +8,7 @@ using RoadFighter.Shared.Messages;
 
 namespace RoadFighter.Client.Game;
 
-/// <summary>Игровое поле, часть «отрисовка»: половины экрана, панель заезда, отсчёт и подсказки, чат, окно итогов.</summary>
+/// <summary>Игровое поле, часть «отрисовка»: половины экрана, панель заезда, отсчёт и подсказки, окно итогов.</summary>
 public sealed partial class GameView
 {
     public override void Render(DrawingContext context)
@@ -55,7 +55,6 @@ public sealed partial class GameView
 
             DrawBanner(context, screenWidth);
             DrawMutedBadge(context, screenWidth);
-            DrawChat(context);
             if (_phase == Phase.Results)
                 DrawResults(context);
         }
@@ -222,8 +221,7 @@ public sealed partial class GameView
         DrawText(context, "или", center, top + 13, 10, Brushes.White, centered: true);
         context.DrawImage(arrows, new Rect(center + 22, top + 2, icon, icon));
         DrawText(context, "Пробел — передача 1/2", center, top + 40, 10, Brushes.White, centered: true);
-        DrawText(context, _phase == Phase.Offline ? "M — звук · N — музыка" : "Enter — чат · M — звук · N — музыка",
-            center, top + 54, 9, Brushes.LightGray, centered: true);
+        DrawText(context, "M — звук · N — музыка", center, top + 54, 9, Brushes.LightGray, centered: true);
     }
 
     private static void DrawKeysCard(DrawingContext context, Bitmap keys, double center, double top, string gear)
@@ -246,24 +244,6 @@ public sealed partial class GameView
         };
         if (text is not null)
             DrawText(context, text, width / 2, 4, 9, Brushes.LightGray, centered: true);
-    }
-
-    private void DrawChat(DrawingContext context)
-    {
-        var now = Now;
-        _chat.RemoveAll(line => now - line.Time > ChatLineSeconds);
-        // снизу оставляем место под строку ввода чата (она поверх поля, в LobbyWindow)
-        var y = TrackConfig.ScreenHeight - 22 - _chat.Count * 12;
-        foreach (var (text, time) in _chat)
-        {
-            // последние полторы секунды строка плавно гаснет, а не пропадает рывком
-            var left = ChatLineSeconds - (now - time);
-            using var fade = context.PushOpacity(Math.Clamp(left / ChatFadeSeconds, 0, 1));
-            var formatted = Format(text, 9, Brushes.White);
-            context.FillRectangle(ChatBrush, new Rect(2, y - 1, formatted.Width + 8, 12), 3);
-            context.DrawText(formatted, new Point(6, y));
-            y += 12;
-        }
     }
 
     /// <summary>Плашка режима зрителя: мигающая «запись» и подсказка, как выйти.</summary>

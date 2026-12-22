@@ -8,7 +8,7 @@ namespace RoadFighter.Client;
 
 /// <summary>
 /// Панель чата команды в лобби: сообщения игроков комнаты. Видна, только пока в комнате есть напарник
-/// (<see cref="SetTeamAvailable"/>); во время заезда тот же чат — поверх поля (Enter).
+/// (<see cref="SetTeamAvailable"/>); во время заезда чата нет.
 /// </summary>
 public sealed partial class RoomChatPanel : UserControl
 {
