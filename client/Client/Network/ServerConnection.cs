@@ -31,7 +31,7 @@ public sealed class ServerConnection : IDisposable
         _port = port;
     }
 
-    /// <summary>Файл с адресом сервера рядом с программой — его правят тестеры в готовой сборке.</summary>
+    /// <summary>Файл с адресом сервера, который проект копирует в выходной каталог клиента.</summary>
     public const string AddressFileName = "server.txt";
 
     /// <summary>

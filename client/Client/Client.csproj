@@ -50,8 +50,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Адрес сервера для готовой сборки: тестеры правят этот файл рядом с программой -->
-    <None Update="server.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="server.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -6,7 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>RoadFighter.Server</RootNamespace>
-    <!-- Имя программы в готовой сборке: RoadFighter.Server(.exe) -->
     <AssemblyName>RoadFighter.Server</AssemblyName>
   </PropertyGroup>
 

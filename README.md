@@ -32,7 +32,7 @@
 | Язык и платформа | C# 13, .NET 9 (`net9.0`) во всех проектах                                                                                                                                                                  | C#                      | Как в плане; собирается и более новым SDK                                                                                                       |
 | Сервер           | Консольное приложение на Generic Host (`Microsoft.Extensions.Hosting` 9.0), сеть — «голые» `System.Net.Sockets.Socket`: TCP и UDP на одном порту                                                           | .NET-консоль            | Как в плане                                                                                                                                     |
 | Общая логика     | Библиотека `server/Shared`: протокол, сериализация, вся логика заезда, без графики                                                                                                                         | Shared для .NET и Unity | Её запускают и сервер (авторитетная симуляция), и клиент (предсказание своей машины)                                                            |
-| Клиент           | Avalonia UI 11.3 (проверено на macOS, сборки для Windows и macOS)                                                                                                                                          | Unity                   | Тот же C# в одном решении `.sln` с сервером, без отдельного редактора; готовые сборки под Windows и macOS одной командой (`scripts/publish.sh`) |
+| Клиент           | Avalonia UI 11.3 (Windows и macOS) | Unity | Тот же C# в одном решении `.sln` с сервером. Клиент запускается через `dotnet run`. |
 | База данных      | PostgreSQL (проверено на 18) + Npgsql 10, чистый ADO.NET без ORM                                                                                                                                           | SQLite                  | Много одновременных соединений с сервера, транзакции для покупок и наград                                                                       |
 | Тесты            | xUnit 2.9: логика заезда отдельно, сервер — целиком на настоящих сокетах и временной БД                                                                                                                    | —                       | Около 290 тестов, `dotnet test`                                                                                                                 |
 | Репозиторий      | GitHub                                                                                                                                                                                                     | GitVerse                | Решение команды                                                                                                                                 |
@@ -74,7 +74,6 @@ RoadFighter.sln
 │   └── RoadFighter.Server.Tests/  интеграционные тесты сервера (реальные сокеты + PostgreSQL)
 ├── docs/                          architecture.md, database.md, messages.md (все сообщения v13), assets-needed.md, release-1.0.md, demo-script.md;
 │                                  протокол по версиям: protocol-v3.md (база) и изменения v4–v5, v6–v7, v8, v9–v11, v12, v13
-├── scripts/                       publish.sh / publish.ps1 — готовые сборки; run-local-server.sh — сервер на Mac
 ├── tools/art/                     скрипт на Python (numpy), который рисует недостающие спрайты, эффекты и иконки
 ├── tools/sound/                   скрипты на Python (numpy): звуковые эффекты (assets/categories/sounds) и музыка локаций (assets/categories/music)
 ├── RUNNING.md                     запуск на macOS и Windows, подключение по сети
@@ -84,40 +83,37 @@ RoadFighter.sln
 
 ## Требования
 
-- .NET SDK 9.0+ (проекты нацелены на `net9.0`, собираются и более новым SDK). Для готовых сборок из `dist/` .NET не нужен.
+- .NET 9 SDK на каждом компьютере, где запускается сервер или клиент.
 - PostgreSQL (проверено на 18 из Homebrew и на Windows). Пользователю БД нужно право `CREATEDB`:
   при первом запуске сервер сам создаёт базу `roadfighter` и таблицы.
 
 По умолчанию сервер подключается к `Host=localhost;Port=5432;Database=roadfighter` под именем
-пользователя ОС без пароля — так работает Postgres из Homebrew. Для другой установки (например, на Windows)
-задайте свою строку подключения, не меняя `appsettings.json`:
+пользователя ОС. Если PostgreSQL настроен иначе, задайте `RF_Database__ConnectionString` по [инструкции](RUNNING.md#2-запустить-сервер).
+
+## Запуск через командную строку
+
+Из корня репозитория запустите сервер в первом терминале. По умолчанию он слушает порт 7777.
 
 ```bash
-export RF_Database__ConnectionString="Host=localhost;Port=5432;Database=roadfighter;Username=postgres;Password=..."
-```
-
-## Запуск из исходников
-
-```bash
-# сервер (порт 7777 по умолчанию); на Mac можно ./scripts/run-local-server.sh
 dotnet run --project server/server
-
-# параметры можно переопределить без правки appsettings.json
-dotnet run --project server/server -- --Server:Port=9000 --Game:CountdownDuration=00:00:01
-
-# игра (сервер должен быть запущен)
-dotnet run --project client/Client                                # к 127.0.0.1:7777
-dotnet run --project client/Client -- --server=192.168.1.20:7777  # к другому компьютеру
-dotnet run --project client/Client -- --beta                      # сразу в лобби тестовым аккаунтом «Beta»
-
-# тест-клиент (в отдельных терминалах можно запустить сколько угодно)
-dotnet run --project server/TestClient -- 127.0.0.1 7777
 ```
 
-Готовые сборки для тестеров (Windows, Mac на Apple Silicon и Intel): `./scripts/publish.sh`, подробнее — в [RUNNING.md](RUNNING.md).
+Когда сервер запустится, откройте второй терминал в корне репозитория и запустите клиент.
 
-Настройки сервера — `server/server/appsettings.json`, секции `Server`, `Database`, `Security`, `Game`
-(также переменные окружения с префиксом `RF_`, например `RF_Server__Port=9000`).
+```bash
+dotnet run --project client/Client
+```
+
+Чтобы подключиться к серверу на другом компьютере, укажите его IP-адрес.
+
+```bash
+dotnet run --project client/Client -- --server=192.168.1.20:7777
+```
+
+Установка PostgreSQL, подключение по сети и разбор ошибок описаны в [RUNNING.md](RUNNING.md).
+
+Настройки сервера хранятся в `server/server/appsettings.json`. Их можно переопределить переменными окружения с префиксом `RF_`
+или аргументами после `--`, например `dotnet run --project server/server -- --Server:Port=9000 --Game:CountdownDuration=00:00:01`.
 
 ### Ключи шифрования
 
@@ -167,10 +163,13 @@ dotnet run --project client/Client -- --beta          # аккаунт «Beta»
 dotnet run --project client/Client -- --beta=Rita    # другое имя — можно запустить несколько клиентов
 ```
 
-Те же варианты есть в профилях запуска `Beta` и `Beta (второй игрок)` (`client/Client/Properties/launchSettings.json`).
 Тестовые аккаунты бета-режима создаются в вашей локальной БД с фиксированным паролем — только для разработки.
 
 ## Тест-клиент
+
+```bash
+dotnet run --project server/TestClient -- 127.0.0.1 7777
+```
 
 После `connect` клиент сам отправляет Hello. Токен после входа запоминается и подставляется
 во все команды; приглашение показывает, кто вошёл: `Alice@127.0.0.1:7777 >`.
@@ -325,7 +324,7 @@ dotnet test        # 292 теста: 178 в RoadFighter.Shared.Tests, 114 в Roa
 | 8.3              | Тесты: 3+ комнаты параллельно, 6+ клиентов, обрывы связи                                                                                                                                                                                                                 | Нет падений сервера                                      | `MultiRoomStressTests`, `LobbyAndGamesTests.OpponentDisconnectDuringRace_*`                                               |
 | 7.2              | Тараны волка: по расписанию из seed волк целится в полосу задней машины (1,2 с, красная полоса и «ТАРАН!»), делает рывок и откатывается; кто не ушёл с полосы — пойман. Бот уходит с полосы                                                                              | Босс догоняет и мешает                                   | `WolfChaseTests.Ram_*`, `Chase_FinishesBothCarsWhenWolfHitsTwentyObstacles`                                               |
 | 8.2              | Баланс: скорость, цены улучшений, частота препятствий по трассам                                                                                                                                                                                                         | Каждую трассу можно пройти                               | `RaceSimulationTests.Bot_FinishesFullTrack` (5 трасс), живой тест                                                         |
-| 8.4              | Сборки: Windows x64, macOS Apple Silicon и Intel одной командой, адрес сервера в `Client/server.txt`, версия в имени архива                                                                                                                                              | Запускается на чистом ПК                                 | `scripts/publish.sh`, `scripts/publish.ps1`, [RUNNING.md](RUNNING.md); сборки собираются и запускаются                    |
+| 8.4 | Запуск сервера и клиента через `dotnet run` на Windows и macOS | Сервер стартует, клиент подключается по указанному адресу | [RUNNING.md](RUNNING.md) |
 | V13              | Полировка: плавные переходы между экранами и окнами, окно итогов (проявление, своя строка), отсчёт, время в чате лобби, плашка зрителя                                                                                                                     | UI без «заглушек»                                        | `LobbyWindow.axaml`, `GameView.cs`; проверено живым тестом                                                                |
 | V7, V10, V11     | Недостающая графика нарисована скриптом `tools/art`: сайгак, мёд, багги, «кубик», трактор, 4 кадра езды волка и кадр удара, знак обвала; эффекты (следы шин, дым, искры, монета, болид, конфетти финиша), иконки 9 ачивок и 3 улучшений                                  | Эффекты подключены                                       | `client/Client/Game/EffectsRenderer.cs`, [docs/assets-needed.md](docs/assets-needed.md), `TrackContentTests.Appearance_*` |
 | V12              | Звук: мотор (тон растёт со скоростью), удар, толчок, занос, монета, болид, отсчёт и старт, финиш, таран и удар волка, проигрыш погони, передача; своя музыка на каждой из 6 локаций (петли 23–37 с); M — весь звук, N — музыка. Синтезирует `tools/sound`, играет OpenAL | Звук в каждой сцене                                      | `client/Client/Audio/SoundSystem.cs`; проверено живой игрой                                                               |
