@@ -19,19 +19,11 @@
 
 Готовые сборки собираются скриптом (см. раздел 6) и лежат в `dist/`. .NET ставить не нужно — всё внутри.
 
-<<<<<<< HEAD
 | Компьютер | Архив |
 |---|---|
 | Windows 10/11 (64-бит) | `RoadFighter-Windows-1.0.8.zip` |
 | Mac на Apple Silicon (M1, M2, M3, M4) | `RoadFighter-macOS-AppleSilicon-1.0.8.zip` |
 | Mac на Intel | `RoadFighter-macOS-Intel-1.0.8.zip` |
-=======
-| Компьютер                      | Архив                                   |
-| --------------------------------------- | -------------------------------------------- |
-| Windows 10/11 (64-бит)               | `RoadFighter-Windows-1.0.4.zip`            |
-| Mac на Apple Silicon (M1, M2, M3, M4) | `RoadFighter-macOS-AppleSilicon-1.0.4.zip` |
-| Mac на Intel                          | `RoadFighter-macOS-Intel-1.0.4.zip`        |
->>>>>>> f009c81 (commit)
 
 Цифры в конце — версия игры (у следующих исправлений будет `1.0.9`, `1.0.10`…). У всех игроков и у сервера версия должна быть одна;
 она записана в `VERSION.txt` внутри архива, а сервер пишет её при запуске.
